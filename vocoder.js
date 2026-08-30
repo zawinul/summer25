@@ -7,6 +7,10 @@ importScripts("custom-merge.js");
 
 let requested = false;
 let computing = false;
+// NB: assegnata in processAndSendLoop ma mai letta. Il guard di rientranza a
+// riga ~619 usa `computing`, che invece non viene mai assegnata: i due flag
+// erano pensati come uno solo. Unificarli cambia lo scheduling dei frame.
+let processing = false;
 let n_requested = 0;
 let n_delivered = 0;
 
@@ -530,22 +534,6 @@ function setwave(index, buffer) {
 	else
 		waveX = w;
 	log('set wave ' + index);
-}
-
-let intxpoints = [], intypoints = [];
-function initInterpolationPoints(sampleRate, fftSize) {
-	let keys = [0];
-	for (let i = 1; i <= fftSize; i++) {
-		let hz = i * sampleRate / fftSize;
-		let key = 69 + Math.log(hz / 440) / Math.log(hstep);
-		keys[i] = Math.round(key / 3);
-	}
-	let counts = new Array(fftSize).fill(0);
-	for (let i = 1; i <= fftSize; i++) {
-		counts[keys[i]]++;
-	}
-
-	return { keys, counts };
 }
 
 self.onmessage = async function (event) {

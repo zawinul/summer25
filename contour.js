@@ -31,7 +31,7 @@ function calcolaProfiloSpettrale(fftMagnitudes, resolution) {
 	avg[curstop] = x[x.length-1];
 	max[curstop] = x[x.length-1];
 	let ret = new Array(x.length).fill(0);
-	currstop=0;
+	let currstop=0;
 	let left=0, right=1;
 	let yleft=avg[left], yright=avg[right];
 	for(let i=0;i<x.length;i++) {
