@@ -1,0 +1,12 @@
+{
+  "name": "summer25",
+  "private": true,
+  "description": "Lint tooling only. Summer25 itself has no build step - index.html loads the sources directly.",
+  "scripts": {
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "eslint": "^9.17.0",
+    "globals": "^15.14.0"
+  }
+}

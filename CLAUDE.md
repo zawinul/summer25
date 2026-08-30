@@ -1,0 +1,59 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+"Summer25" — a browser-based phase vocoder instrument that spectrally morphs two sounds (X and Y) under XY-pad control. Vanilla JS, **no build system, no package manager, no bundler**. Files are loaded directly by `<script>` tags in `index.html`. jQuery and Monaco come from CDNs.
+
+## Running it
+
+Serve the repo root over HTTP — AudioWorklets, Web Workers and `fetch` all fail from `file://`. VS Code Live Server on port 5501 is the configured setup (`.vscode/settings.json`).
+
+There are no tests and no formatter. `common.js` has one ad-hoc self-check, `testCalcoliFaseFrequenza()`.
+
+`npm run lint` runs an errors-only ESLint pass (`eslint.config.mjs`) — the only automated check in the repo, and the only thing that catches a typo'd identifier since nothing compiles. It is configured for genuine bugs only; **do not add formatting or style rules**. `package.json` exists solely for this; it is not a build step.
+
+`presets/`, `waves/`, `ir/` and `old/` are gitignored but **required at runtime** — a fresh clone cannot run without them. `waves/makelist.js` regenerates the wave list via Node.
+
+## Three execution contexts
+
+The same DSP code is spread across three isolated contexts, and this is the main source of bugs:
+
+1. **Main thread** (`main.js`, `mousepad.js`, `record.js`, `reverb.js`, …) — UI, audio graph, presets.
+2. **`vocoder.js`** — a classic Web Worker doing analysis/merge/resynthesis. It `importScripts` `fft.js`, `common.js`, `contour.js`, `custom-merge.js`, so **`common.js` must stay free of DOM and jQuery references**.
+3. **`vocoder-osc.worklet.js` / `recorder.worklet.js`** — AudioWorklets. Worklets cannot `importScripts`, so the shared constant enums from `common.js` are **duplicated verbatim** inside them. Change such a constant in every copy or the contexts silently disagree.
+
+`vocoder-osc.worklet.js` registers `phase-vocoder-processor` with 0 inputs and 2 outputs: `VOCODER_DRY_OUTPUT = 0` (mono), `VOCODER_WET_OUTPUT = 1` (stereo). It pulls frames by posting `new-frame-request` up to the main thread, which relays it to the worker.
+
+Worker message dispatch is a flat chain of `if (type == …)` around `vocoder.js:551`.
+
+## UI parameters use the `par` attribute
+
+Controls are bound by a custom `par="name"` HTML attribute, not by id. Read them with `$parval(name)` and select them with `$par(name)` (`main.js:35`). `$parval` coerces to Number unless the element carries an `isString` or `isBoolean` attribute.
+
+Worker-side, `set-status` coerces each incoming value against the *existing* type of `inparams[k]` (`vocoder.js:577`), so a new parameter must be pre-declared in `inparams` (`vocoder.js:27`) with a correctly-typed default — otherwise it arrives as a string. See the `/add-param` skill for the full wiring.
+
+Presets auto-collect every `[par]` element, so adding a control changes the `.s25` payload; older presets just log `nel file manca il parametro "x"` and keep the HTML default.
+
+## Style
+
+- **Indent with tabs**, one tab per level, rendered as 4 columns. All `.js` and `.less` files were normalized to tabs; keep new code consistent. The one exception is `fft.js`, left 4-space indented because it is vendored third-party code — do not reformat it.
+- Line endings are LF, enforced by `.gitattributes`.
+- IIFE module pattern, no ES modules: `mousepad = (function(){ … return {init, …} })()`. Globals are shared across files on purpose.
+- Identifiers and comments are bilingual IT/EN (`calcolaProfiloSpettrale`, `normalizzaFase`). Match the language already used in the file.
+- Each file defines its own `log()` that prefixes a tag (`'main'`, `'voc-osc'`, …). Use the local one.
+- CSS is authored in LESS (`style.less`, `help/help.less`) and the compiled `.css` is committed alongside it. Edit the `.less` and keep the `.css` in sync — do not edit the `.css` alone.
+
+## Repo
+
+Integration branch is **`master`** (not `main`); current work is on `custom-effect`. Commit messages are short and usually Italian.
+
+**Do not deploy.** The `aws-sync.bat` / `cmd\aws-refresh-cache.bat` scripts push to S3 and invalidate CloudFront; leave them to the user. Note the root `aws-sync.bat` does not exclude `old/` (~700 MB) while `cmd\aws-sync.bat` does.
+
+## Gotchas
+
+- `custom-merge.js` compiles user scripts with `new Function` inside the worker. Not sandboxed — arbitrary code runs there by design.
+- `rev-ir-lr.json` exists at both the root and in `ir/` and can drift.
+- `recorder.worklet.js` contains a duplicated dead copy of `RecorderProcessor` nested in its own constructor (a bad merge, not a pattern to imitate).
+- `Promise.withResolvers()` is used, so the target is a recent Chromium/Firefox.
