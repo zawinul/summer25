@@ -277,6 +277,7 @@ const urlParams = getUrlParams();
 		recorder.setRecording(on)
 		$('body').toggleClass('recording', on);
 	}
+	
 	function onDropFile(file, params) {
 		if (params == 'wavex' || params == 'wavey') {
 			if (!file.type.startsWith("audio/")) {
@@ -779,17 +780,17 @@ const urlParams = getUrlParams();
 
 		for (let p of presetlist) {
 			let li = $('<li></li>').appendTo($('ul', pl));
-			let a = $(`<a>${p.name}</a>`).appendTo(li);
+			let a = $(`<a name="${p.name}">${p.name}</a>`).appendTo(li);
 			const url = new URL(window.location.href);
 			url.searchParams.set('preset', p.name);
 			//url.searchParams.set('autoplay', '1');
 			url.searchParams.delete('presetlist');
 			a.attr('href', url.toString());
 		}
-		let p = presetlist.find(x => x.name == name);
-		if (!p)
-			return;
-		await loadPreset(url);
+		// let p = presetlist.find(x => x.name == name);
+		// if (!p)
+		// 	return;
+		// await loadPreset(url);
 	}
 
 

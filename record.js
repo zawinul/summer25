@@ -302,7 +302,7 @@ async function initRecorder(audioContext, canvas) {
         for (let i = 0; i < len; i++) {
             const sample = Math.max(-1, Math.min(1, read(recDry, i)));
 
-            view.setInt16(offset, sampleLeft * 0x7fff, true); offset += 2;
+            view.setInt16(offset, sample * 0x7fff, true); offset += 2;
         }
 
         return new Blob([buffer], { type: "audio/wav" });
