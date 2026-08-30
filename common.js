@@ -29,7 +29,7 @@ const mergeModes = [
 	["custom", "custom", "X", "Y", "custom(X,Y)"]
 ];
 
-function lfowave(shape, rad, deltaph) { // -PI < rad <PI
+function lfowave(shape, rad, lfoDeltaPh) { // -PI < rad <PI
 	rad = normalize(rad);
 	if (shape == LFOWAVE_SQUARE)
 		return rad >= 0 ? 1 : -1;
@@ -46,13 +46,13 @@ function lfowave(shape, rad, deltaph) { // -PI < rad <PI
 	return 0;
 }
 
-function lfowaveX(shape, rad, deltaph) {
-	return lfowave(shape, rad - deltaph);
+function lfowaveX(shape, rad, lfoDeltaPh) {
+	return lfowave(shape, rad - lfoDeltaPh);
 }
 
-function lfowaveY(shape, rad, deltaph) {
+function lfowaveY(shape, rad, lfoDeltaPh) {
 	const shapeYDeltaPh = (shape == LFOWAVE_SINE || shape == LFOWAVE_TRIANGLE) ? Math.PI / 2 : 0;
-	return lfowave(shape, rad + deltaph + shapeYDeltaPh);
+	return lfowave(shape, rad + lfoDeltaPh + shapeYDeltaPh);
 }
 
 function normalize(x) {
@@ -87,6 +87,7 @@ function initCommon(fftSize, overlap, sampleRate) {
 
 	const window = createHammingWindow(windowSize);
 
+
 	//const normalize = x => x > Math.PI ? x - twoPi : (x < -Math.PI ? x + twoPi : x);
 
 
@@ -98,20 +99,11 @@ function initCommon(fftSize, overlap, sampleRate) {
 		return window;
 	}
 
-	function phaseDeltaToFrequency(phaseDelta, band) {
-		if (typeof phaseDelta == 'object') {
-			band = phaseDelta.band;
-			phaseDelta = phaseDelta.phaseDelta;
+	function phaseDeviationToFrequency(phaseDeviation, band) {
+		if (typeof phaseDeviation == 'object') {
+			band = phaseDeviation.band;
+			phaseDeviation = phaseDeviation.phaseDeviation;
 		}
-		// Questa è la variazione di fase che ci aspetteremmo se la frequenza
-		// del segnale fosse esattamente al centro del bin della FFT.
-		let expectedPhaseDelta = twoPi * hopSize * band / fftSize;
-
-		// "Scarta" la fase (Phase Unwrapping)
-		// Sottraiamo la variazione attesa e normalizziamo il risultato tra -π e +π
-		// per trovare la deviazione reale dalla frequenza del bin.
-		let phaseDeviation = phaseDelta - expectedPhaseDelta;
-		phaseDeviation = phaseDeviation - twoPi * Math.round(phaseDeviation / twoPi);
 		phaseDeviation = normalize(phaseDeviation);
 
 		// Calcola la frequenza reale
@@ -132,42 +124,24 @@ function initCommon(fftSize, overlap, sampleRate) {
 		return band * freqPerBin;
 	}
 
-	function frequencyToPhaseDelta(frequency) {
+	function frequencyToPhaseDeviation(frequency) {
 		const band = frequencyToBand(frequency);
 		let freqDeviationHz = frequency - binCenterFreqHz(band);
+		let expectedPhase_Delta = twoPi * hopSize * band / fftSize;
 		let phaseDeviation = twoPi * freqDeviationHz / hopSizeHz;
-		let expectedPhaseDelta = twoPi * hopSize * band / fftSize;
-		let phaseDelta = normalize(expectedPhaseDelta + phaseDeviation);
-		return { band, phaseDelta };
+		// let phase_Delta = normalize(expectedPhase_Delta + phaseDeviation);
+		return [band, phaseDeviation];
 	}
 
 
-	function simplified_complexSpectrumToPhaseVocoder(complexSpectrum) {
-		const magnitudes = new Float32Array(fftSize / 2 + 1);
-		const deltaPh = new Float32Array(fftSize / 2 + 1);
 
-		for (let k = 0; k < fftSize / 2 + 1; k++) {
-			const re = complexSpectrum[2 * k];
-			const im = complexSpectrum[2 * k + 1];
-
-			magnitudes[k] = Math.sqrt(re * re + im * im);
-			let ph = Math.atan2(im, re);
-			let delta = normalize(ph - lastPhases[k]);
-			deltaPh[k] = delta;
-
-			lastPhases[k] = ph;
-		}
-		return { magnitudes, deltaPh };
-
-	}
-
-	function simplified_phaseVocoderToComplexSpectrum(magnitudes, deltaPh) {
+	function simplified_phaseVocoderToComplexSpectrum(magnitudes, phaseDeviation) {
 
 		const complexSpectrum = fft.createComplexArray();
 
 		for (let k = 0; k < magnitudes.length; k++) {
 
-			let ph = normalize(lastPhases[k] + deltaPh[k]);
+			let ph = normalize(lastPhases[k] + faseAttesa[k] + phaseDeviation[k]);
 			lastPhases[k] = ph;
 			complexSpectrum[2 * k] = magnitudes[k] * Math.cos(ph);
 			complexSpectrum[2 * k + 1] = magnitudes[k] * Math.sin(ph);
@@ -187,17 +161,7 @@ function initCommon(fftSize, overlap, sampleRate) {
 		let start1 = modlen(Math.round(point + len - windowSize / 2 - hopSize / 2));
 		let start2 = modlen(start1 + hopSize);
 
-		// if (start1 < 0) {
-		// 	start2 = start2 - start1;
-		// 	start1 = 0;
-		// }
-		// if (start2 + windowSize > signal.length) {
-		// 	start2 = signal.length - windowSize;
-		// 	start1 = start2 - hopSize;
-		// }
-		// start1 = Math.round(start1);
-		// start2 = Math.round(start2);
-
+		// analizza 2 slice a 1 hop di distanza per poter fare la differenza e calcolare la ph voc
 		let analized = [start1, start2].map(start => {
 			let slice = new Float32Array(windowSize + 1);
 			for (let i = 0; i <= windowSize; i++)
@@ -218,84 +182,86 @@ function initCommon(fftSize, overlap, sampleRate) {
 			return { magnitudes, phases }
 		});
 
-		let magnitudes = [], deltaPh = [];
+		let magnitudes = [], phaseDeviation = [];
 		for (let i = 0; i < fftSize / 2 + 1; i++) {
 			magnitudes[i] = analized[1].magnitudes[i];
-			deltaPh[i] = normalize(analized[1].phases[i] - analized[0].phases[i]);
+			let ph_diff = normalize(analized[1].phases[i] - analized[0].phases[i]);
+			phaseDeviation[i] = normalize(ph_diff - faseAttesa[i]);
+			//deltaPh[i] = normalize(analized[1].phases[i] - analized[0].phases[i]);
 
 
 			// per evitare "danni"
-			if (Number.isNaN(deltaPh[i]))
-				deltaPh[i] = 0;
+			if (Number.isNaN(phaseDeviation[i]))
+				phaseDeviation[i] = 0;
 			if (Number.isNaN(magnitudes[i]))
-				magnitudes[i] = 0;
+				phaseDeviation[i] = 0;
 		}
 
-		return { magnitudes, deltaPh };
+		return { magnitudes, phaseDeviation };
 	}
 
-	function transpose(magnitudes, deltaPh, freqFunction) {
+	function transpose(magnitudes, phaseDeviation, freqFunction) {
 
 		let outm = transpose.outm;
 		if (!outm)
 			outm = transpose.outm = new Float32Array(magnitudes.length);
-		let outph = transpose.outph;
-		if (!outph)
-			outph = new Float32Array(deltaPh.length);
+		let outdev = transpose.outph;
+		if (!outdev)
+			outdev = new Float32Array(phaseDeviation.length);
 
 		outm.fill(0);
-		outph.fill(0);
+		outdev.fill(0);
 
 		for (let srcBand = 0; srcBand < magnitudes.length; srcBand++) {
-			let freq = phaseDeltaToFrequency(deltaPh[srcBand], srcBand);
+			let freq = phaseDeviationToFrequency(phaseDeviation[srcBand], srcBand);
 			const newFreq = freqFunction(freq, srcBand);
-			let { band, phaseDelta } = frequencyToPhaseDelta(newFreq);
+			let [band, phdev] = frequencyToPhaseDeviation(newFreq);
 
 			if (magnitudes[srcBand] == 0)
 				continue;
 
-			outph[band] = (phaseDelta * magnitudes[srcBand] + outph[band] * outm[band]) / (outm[band] + magnitudes[srcBand]);
+			outdev[band] = (phdev * magnitudes[srcBand] + outdev[band] * outm[band]) / (outm[band] + magnitudes[srcBand]);
 			outm[band] += magnitudes[srcBand];
 		}
 		for (let i = 0; i < outm.length; i++) {
 			magnitudes[i] = outm[i];
-			deltaPh[i] = outph[i];
+			phaseDeviation[i] = outdev[i];
 		}
 	}
 
 
-	function spectralTransform(magnitudes, deltaPh, transpFunction, ...transpFunctionArguments) {
+	function spectralTransform(magnitudes, phaseDeviation, transpFunction, ...transpFunctionArguments) {
 
 		let outm = spectralTransform.outm;
 		if (!outm)
 			outm = spectralTransform.outm = new Float32Array(magnitudes.length);
-		let outph = spectralTransform.outph;
-		if (!outph)
-			outph = new Float32Array(deltaPh.length);
+		let outphdev = spectralTransform.outph;
+		if (!outphdev)
+			outphdev = new Float32Array(phaseDeviation.length);
 
 		outm.fill(0);
-		outph.fill(0);
+		outphdev.fill(0);
 
 		for (let srcBand = 0; srcBand < magnitudes.length; srcBand++) {
-			let freq = phaseDeltaToFrequency(deltaPh[srcBand], srcBand);
+			let freq = phaseDeviationToFrequency(phaseDeviation[srcBand], srcBand);
 			let { a, f } = transpFunction(freq, magnitudes[srcBand], srcBand, ...transpFunctionArguments);
-			let { band, phaseDelta } = frequencyToPhaseDelta(f);
+			let [band, pdev] = frequencyToPhaseDeviation(f);
 
 			if (a == 0)
 				continue;
 
-			outph[band] = (phaseDelta * a + outph[band] * outm[band]) / (outm[band] + a);
+			outphdev[band] = (pdev * a + outphdev[band] * outm[band]) / (outm[band] + a);
 			outm[band] += a;
 		}
 		for (let i = 0; i < outm.length; i++) {
 			magnitudes[i] = outm[i];
-			deltaPh[i] = outph[i];
+			phaseDeviation[i] = outphdev[i];
 		}
 	}
 
 	function simplifiedResynthesize(frame, outArea) {
-		const { magnitudes, deltaPh } = frame;
-		let complexSpectrum = simplified_phaseVocoderToComplexSpectrum(magnitudes, deltaPh);
+		const { magnitudes, phaseDeviation } = frame;
+		let complexSpectrum = simplified_phaseVocoderToComplexSpectrum(magnitudes, phaseDeviation);
 		fft.completeSpectrum(complexSpectrum);
 
 		const timeDomainFrame = fft.createComplexArray();
@@ -492,7 +458,7 @@ function initCommon(fftSize, overlap, sampleRate) {
 		// restituirà ESATTAMENTE frequenzaHz.
 		const diffFase = normalizzaFase(faseAttesa[indiceBanda] + deviazioneNecessaria, faseAttesa[indiceBanda]);
 
-		return  [indiceBanda, diffFase];
+		return  [indiceBanda, diffFase, deviazioneNecessaria];
 	}
 
 
@@ -524,10 +490,10 @@ function initCommon(fftSize, overlap, sampleRate) {
 		doPhaseVocoder, simplifiedPhaseVocoder,
 		simplifiedAnalysisAtPoint, simplifiedResynthesize,
 		// complexSpectrumToPhaseVocoder, phaseVocoderToComplexSpectrum,
-		simplified_complexSpectrumToPhaseVocoder,
+		//simplified_complexSpectrumToPhaseVocoder,
 		simplified_phaseVocoderToComplexSpectrum,
-		frequencyToPhaseDelta,
-		phaseDeltaToFrequency,
+		frequencyToPhaseDeviation,
+		phaseDeviationToFrequency,
 		bandToFrequency,
 		transpose,
 

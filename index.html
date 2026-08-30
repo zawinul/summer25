@@ -129,15 +129,13 @@
 				<div class="control-group custom-group">
 					<label style="font-weight: normal;">value 1</label>
 					<div class="side-label">0</div>
-					<input type="range" par="customValue1" min="0" max="1" value=".5" step=".01"
-						list="merge-mix-ticks">
+					<input type="range" par="customValue1" min="0" max="1" value=".5" step=".01" list="merge-mix-ticks">
 					<div class="side-label">1</div>
 				</div>
 				<div class="control-group custom-group">
 					<label style="font-weight: normal;">value 2</label>
 					<div class="side-label">0</div>
-					<input type="range" par="customValue2" min="0" max="1" value=".5" step=".01"
-						list="merge-mix-ticks">
+					<input type="range" par="customValue2" min="0" max="1" value=".5" step=".01" list="merge-mix-ticks">
 					<div class="side-label">1</div>
 				</div>
 			</div>
@@ -336,17 +334,20 @@
 						<input type="hidden" par="enable-transpose" value="true" isBoolean>
 						<div class="control-group">
 							<label>X</label>
-							<input type="range" par="transposeX" min="-12" max="12" value="0" step="0.05" list="transpose-values">
+							<input type="range" par="transposeX" min="-12" max="12" value="0" step="0.05"
+								list="transpose-values">
 							<span class="text" id="transpose-x-value"></span>
 						</div>
 						<div class="control-group">
 							<label>Y</label>
-							<input type="range" par="transposeY" min="-12" max="12" value="0" step="0.05" list="transpose-values">
+							<input type="range" par="transposeY" min="-12" max="12" value="0" step="0.05"
+								list="transpose-values">
 							<span class="text" id="transpose-y-value"></span>
 						</div>
 						<div class="control-group">
 							<label>Out</label>
-							<input type="range" par="transposeM" min="-12" max="12" value="0" step="0.05" list="transpose-values">
+							<input type="range" par="transposeM" min="-12" max="12" value="0" step="0.05"
+								list="transpose-values">
 							<span class="text" id="transpose-m-value"></span>
 						</div>
 
@@ -412,7 +413,7 @@
 
 				</div>
 
-				
+
 				<div class="spectre-controls subpanel hideable no-fullscreen">
 					<div class="content">
 
@@ -485,38 +486,46 @@
 		<ul></ul>
 	</div>
 
-	<div class="custom-script-frame hid-den">
+	<div class="custom-script-frame hidden">
 		<div class="cs-text-init">
 			<div class="watermark">INIT</div>
-			<textarea></textarea>
+			<div class="custom-text"></div>
 		</div>
 
 		<div class="cs-text-process">
 			<div class="watermark">PROCESS</div>
-			<textarea>
-var i;
-for(i=0; i<fx.length; i++) {
-	f[i] = fx[i];
-	a[i] = ax[i];
-}				
-			</textarea>
+			<div class="custom-text"></div>
 		</div>
 
+		<div class="ce-bottom">
+			<div class="left-group">
+				<div class="label">
+					examples:
+				</div>
+				<select class="cs-sample-select"></select>
 
-		<button class="cs-run">Run</button>
-		<button class="cs-close">Close</button>
-		
+			</div>
+			<div class="right-group">
+				<button class="cs-run"><kbd>Ctrl</kbd> <kbd>R</kbd> Run</button>
+				<button class="cs-close"><kbd>Esc</kbd> Close</button>
+
+			</div>
+		</div>
+
 	</div>
 
 	<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 	<script src="fft.js"></script>
 	<script src="common.js"></script>
 	<script src="main.js"></script>
+	<script src="custom-merge-edit.js"></script>
 	<script src="mousepad.js"></script>
 	<script src="record.js"></script>
 	<script src="reverb.js"></script>
 	<script src="spectre-canvas.js"></script>
 	<script src="animate.js"></script>
+
+	<script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.29.1/min/vs/loader.min.js"></script>
 
 </body>
 

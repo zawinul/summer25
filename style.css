@@ -589,7 +589,7 @@ body#the-body.player .no-fullscreen {
   line-height: 85px;
   color: #e0e0e0;
 }
-.custom-script-frame textarea {
+.custom-script-frame .custom-text {
   position: absolute;
   background-color: transparent;
   left: 0;
@@ -597,9 +597,12 @@ body#the-body.player .no-fullscreen {
   width: 100%;
   height: 100%;
   font-family: 'Courier New', Courier, monospace;
-  font-size: 14px;
-  padding: 10px;
+  font-size: 16px;
+  padding: 0px;
+  margin: 0;
+  border: none;
   box-sizing: border-box;
+  cursor: pointer;
 }
 .custom-script-frame .cs-text-init {
   top: 5%;
@@ -613,15 +616,45 @@ body#the-body.player .no-fullscreen {
   border: 1px solid #aaa;
   background-color: #fff0f0;
 }
-.custom-script-frame button {
+.custom-script-frame .ce-bottom {
+  border: 1px solid gray;
   position: absolute;
+  padding: 4px 12px;
   top: 85%;
-  width: 47%;
-  height: 4%;
-}
-.custom-script-frame button.cs-run {
+  box-sizing: border-box;
+  height: 10%;
   left: 5%;
+  width: 90%;
+  background-color: white;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
-.custom-script-frame button.cs-close {
-  right: 5%;
+.custom-script-frame .ce-bottom kbd {
+  background-color: rgba(150, 150, 150, 0.5);
+  border: 1px solid #b6bec6;
+  border-radius: 2px;
+  padding: 0 2px;
+}
+.custom-script-frame .ce-bottom button,
+.custom-script-frame .ce-bottom select {
+  height: 30px;
+}
+.custom-script-frame .ce-bottom .left-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.custom-script-frame .ce-bottom .right-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.custom-script-frame .monaco-editor,
+.custom-script-frame .monaco-editor-background,
+.custom-script-frame .monaco-editor .inputarea.ime-input {
+  background-color: transparent;
+}
+.version-info {
+  width: 0;
 }

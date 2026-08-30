@@ -267,25 +267,7 @@ const urlParams = getUrlParams();
 			setWaveFromRecorder('y');
 		});
 
-		$('.cs-close').on('click', function (evt) {
-			$('.custom-script-frame').addClass('hidden');
-		});
-
-		$('.cs-run').on('click', function (evt) {
-			const initScript = $('.cs-text-init textarea').val();
-			const processScript = $('.cs-text-process textarea').val();
-			$par("merge-mode").val('custom');
-			vocoderWorker.postMessage({
-				type: 'custom-merge',
-				initScript,
-				processScript
-			});
-
-		});
-
-		$('.do-custom-edit').on('click', function (evt) {
-			$('.custom-script-frame').removeClass('hidden');
-		});
+		customEdit.init();
 
 	}
 
@@ -544,7 +526,7 @@ const urlParams = getUrlParams();
 	let drawMeterXMax = 0;
 	let drawMeterYMax = 0;
 	let drawMeterCMax = 0;
-	const MAX_DECAY = 1 - .003;
+	const MAX_DECAY = 1 - .01;
 
 	function drawMeters(data) {
 		// if (drawMeterMax == Infinity) // non so perché ma succede
@@ -834,11 +816,13 @@ const urlParams = getUrlParams();
 		let contourResolution = $par("contourResolution").val();
 		let customValue1 = $par("customValue1").val();
 		let customValue2 = $par("customValue2").val();
-		vocoderWorker.postMessage({ type: 'set-status', data: { 
-			mergeMode, mergeMix, contourResolution,
-			customValue1,customValue2 
-		} });
-		
+		vocoderWorker.postMessage({
+			type: 'set-status', data: {
+				mergeMode, mergeMix, contourResolution,
+				customValue1, customValue2
+			}
+		});
+
 		$('.control-group.res-group').toggleClass('hidden', mergeMode != 'xcy' && mergeMode != 'cxy');
 		$('.control-group.custom-group').toggleClass('hidden', mergeMode != 'custom');
 	}
@@ -1190,7 +1174,8 @@ const urlParams = getUrlParams();
 	function initKeys() {
 		let cnt = 0;
 		$(document).on('keydown', evt => {
-			//console.log({ evt, c: cnt++ });
+			if (customEdit.onKey(evt)) 
+				return;
 			let target = evt.target;
 			if (target.tagName == 'INPUT' || target.tagName == 'TEXTAREA' || $(target).is('[contenteditable]'))
 				return;

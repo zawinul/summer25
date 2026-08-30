@@ -821,7 +821,7 @@ body#the-body.player {
         }
     }
 
-    textarea {
+    .custom-text {
         position: absolute;
         background-color: transparent;
         left: 0;
@@ -829,40 +829,83 @@ body#the-body.player {
         width: 100%;
         height: 100%;
         font-family: 'Courier New', Courier, monospace;
-        font-size: 14px;
-        padding: 10px;
+        font-size: 16px;
+        padding: 0px;
+        margin: 0;
+        border: none;
         box-sizing: border-box;
+        cursor: pointer;
 
     }
 
 
-.cs-text-init {
-    top: 5%;
-    height: 35%;
-    border: 1px solid #aaa;
-    background-color: #f0fff0;
-}
-
-.cs-text-process {
-    top: 40%;
-    height: 45%;
-    border: 1px solid #aaa;
-    background-color: #fff0f0;
-}
-
-button {
-    position: absolute;
-    top: 85%;
-    width: 47%;
-    height: 4%;
-
-    &.cs-run {
-        left: 5%;
+    .cs-text-init {
+        top: 5%;
+        height: 35%;
+        border: 1px solid #aaa;
+        background-color: #f0fff0;
     }
 
-    &.cs-close {
-        right: 5%;
+    .cs-text-process {
+        top: 40%;
+        height: 45%;
+        border: 1px solid #aaa;
+        background-color: #fff0f0;
     }
-}
 
+
+
+    .ce-bottom {
+            border: 1px solid gray;
+            position: absolute;
+            padding: 4px 12px;
+            top: 85%;
+            box-sizing: border-box;
+            height: 10%;
+            left: 5%;
+            width: 90%;
+            background-color: white;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+
+
+            kbd {
+                background-color: rgba(150, 150, 150, 0.5);
+                border: 1px solid #b6bec6;
+                border-radius: 2px;
+                padding: 0 2px;
+            }
+
+            button,
+            select {
+                height: 30px;
+                ;
+            }
+        
+            // Group label and select on the left
+            .left-group {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+        
+            // Group buttons on the right
+            .right-group {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+        }
+
+
+    .monaco-editor,
+    .monaco-editor-background,
+    .monaco-editor .inputarea.ime-input {
+        background-color: transparent;
+    }
+} 
+
+.version-info {
+    width: 0;
 }

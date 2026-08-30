@@ -103,12 +103,12 @@ async function init() {
 
 	mergeFrameSpace = {
 		magnitudes: new Float32Array(fftSize / 2 + 1),
-		deltaPh: new Float32Array(fftSize / 2 + 1)
+		phaseDeviation: new Float32Array(fftSize / 2 + 1)
 	}
 
 	emptyFrame = {
 		magnitudes: new Float32Array(fftSize / 2 + 1).fill(0),
-		deltaPh: new Float32Array(fftSize / 2 + 1).fill(0)
+		phaseDeviation: new Float32Array(fftSize / 2 + 1).fill(0)
 	}
 
 	emptyWave = {
@@ -234,11 +234,11 @@ function fillNextFrame(memory) {
 
 	if (inparams.transposeX != 0) {
 		const fact = Math.pow(2, inparams.transposeX / 12);
-		transpose(frameX.magnitudes, frameX.deltaPh, f => f * fact);
+		transpose(frameX.magnitudes, frameX.phaseDeviation, f => f * fact);
 	}
 	if (inparams.transposeY != 0) {
 		const fact = Math.pow(2, inparams.transposeY / 12);
-		transpose(frameY.magnitudes, frameY.deltaPh, f => f * fact);
+		transpose(frameY.magnitudes, frameY.phaseDeviation, f => f * fact);
 	}
 
 	if (spectralDataRequested) {
@@ -255,28 +255,27 @@ function fillNextFrame(memory) {
 
 	if (inparams.transposeM != 0) {
 		const fact = Math.pow(2, inparams.transposeM / 12);
-		transpose(mergedFrame.magnitudes, mergedFrame.deltaPh, f => f * fact);
+		transpose(mergedFrame.magnitudes, mergedFrame.phaseDeviation, f => f * fact);
 	}
 
 	// aggiustamenti per errori vari
 	if (mergedFrame.magnitudes)
 		mergedFrame.magnitudes[fftSize / 2] = 0;
-	if (mergedFrame.deltaPh)
-		mergedFrame.deltaPh[fftSize / 2] = 0;
+	if (mergedFrame.phaseDeviation)
+		mergedFrame.phaseDeviation[fftSize / 2] = 0;
 
 	if (spectralDataRequested) {
 		dumpData.ampm.set(mergedFrame.magnitudes);
 		if (transformDataRequested) {
 			for (let i = 0; i < mergedFrame.magnitudes.length; i++) {
 				dumpData.pretransAmp[i] = mergedFrame.magnitudes[i];
-				dumpData.pretransFreq[i] = phaseDeltaToFrequency(mergedFrame.deltaPh[i], i);
+				dumpData.pretransFreq[i] = phaseDeviationToFrequency(mergedFrame.phaseDeviation[i], i);
 			}
 		}
 	}
 
 
-	spectralTransform(mergedFrame.magnitudes, mergedFrame.deltaPh, segmentSpectralTransformLog, { points: spectralTransformPoints });
-	//spectralTransform(mergedFrame.magnitudes, mergedFrame.deltaPh, segmentSpectralTransformLin, {points:spectralTransformPoints});
+	spectralTransform(mergedFrame.magnitudes, mergedFrame.phaseDeviation, segmentSpectralTransformLog, { points: spectralTransformPoints });
 
 
 	if (spectralDataRequested) {
@@ -288,7 +287,7 @@ function fillNextFrame(memory) {
 		if (transformDataRequested) {
 			for (let i = 0; i < mergedFrame.magnitudes.length; i++) {
 				dumpData.posttransAmp[i] = mergedFrame.magnitudes[i];
-				dumpData.posttransFreq[i] = phaseDeltaToFrequency(mergedFrame.deltaPh[i], i);
+				dumpData.posttransFreq[i] = phaseDeviationToFrequency(mergedFrame.phaseDeviation[i], i);
 			}
 			data.pretransAmp = dumpData.pretransAmp;
 			data.pretransFreq = dumpData.pretransFreq;
@@ -357,14 +356,14 @@ const PHMODEMIX = 0, PHMODEX = 1, PHMODEY = 2;
 function mergeFrame(frame1, frame2) {
 
 	let mode = inparams.mergeMode;
-	let { magnitudes, deltaPh } = mergeFrameSpace;
+	let { magnitudes, phaseDeviation } = mergeFrameSpace;
 	let input_m1 = frame1.magnitudes;
 	let input_m2 = frame2.magnitudes;
 
-
+	const mix = inparams.mergeMix;
 	if (mode=='custom') {
 		let mousex=0, mousey=0, slider1=0, slider2=0;
-		customMerge.doIt(frame1, frame2, mergeFrameSpace, cx, cy, inparams.mergeMix, inparams.customValue1, inparams.customValue2);
+		customMerge.doIt(frame1, frame2, mergeFrameSpace, cx, cy, mix, inparams.customValue1, inparams.customValue2);
 
 
 		return mergeFrameSpace;
@@ -423,22 +422,22 @@ function mergeFrame(frame1, frame2) {
 	for (let i = 0; i < len; i++) {
 		let m1 = input_m1[i];
 		let m2 = input_m2[i];
-		let dph1 = frame1.deltaPh[i];
-		let dph2 = frame2.deltaPh[i];
+		let dph1 = frame1.phaseDeviation[i];
+		let dph2 = frame2.phaseDeviation[i];
 		if (mode == 'mix') {
-			magnitudes[i] = m1 * (1 - inparams.mergeMix) + m2 * inparams.mergeMix;
+			magnitudes[i] = m1 * (1 - mix) + m2 * mix;
 		}
 		else if (mode == 'diff') {
-			magnitudes[i] = Math.abs(m1 * (1 - inparams.mergeMix) - m2 * inparams.mergeMix);
+			magnitudes[i] = Math.abs(m1 * (1 - mix) - m2 * mix);
 		}
 		else if (mode == 'min') {
-			magnitudes[i] = Math.min(m1 * (1 - inparams.mergeMix), m2 * inparams.mergeMix);
+			magnitudes[i] = Math.min(m1 * (1 - mix), m2 * mix);
 		}
 		else if (mode == 'max') {
-			magnitudes[i] = Math.max(m1 * (1 - inparams.mergeMix), m2 * inparams.mergeMix);
+			magnitudes[i] = Math.max(m1 * (1 - mix), m2 * mix);
 		}
 		else if (mode == 'mul') {
-			magnitudes[i] = Math.pow(m1, 1 - inparams.mergeMix) * Math.pow(m2, inparams.mergeMix);
+			magnitudes[i] = Math.pow(m1, 1 - mix) * Math.pow(m2, mix);
 		}
 		else if (mode == 'xcy') {
 			magnitudes[i] = cx[i] < .00001 ? m1 : m1 * cm[i] / cx[i];
@@ -450,13 +449,13 @@ function mergeFrame(frame1, frame2) {
 		if (phmode == PHMODEMIX) {
 			let deltadelta = normalize(dph2 - dph1);
 			let delta = (m1 + m2 != 0) ? dph1 + (deltadelta * m2 / (m1 + m2)) : dph1;
-			deltaPh[i] = normalize(delta);
+			phaseDeviation[i] = normalize(delta);
 		}
 
 		else if (phmode == PHMODEX)
-			deltaPh[i] = dph1;
+			phaseDeviation[i] = dph1;
 		else if (phmode == PHMODEY)
-			deltaPh[i] = dph2;
+			phaseDeviation[i] = dph2;
 	}
 
 	// outparams.m_elapsed = now() - mt0;
