@@ -22,6 +22,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 
 const SCANNED = [
 	'common.js', 'fft.js', 'contour.js', 'custom-merge.js', 'custom-merge-edit.js',
+	'code-editor.js', 'custom-effect-edit.js',
 	'main.js', 'mousepad.js', 'record.js', 'reverb.js', 'spectre-canvas.js',
 	'animate.js', 'vocoder.js', 'recorder.worklet.js', 'vocoder-osc.worklet.js',
 ];
@@ -125,10 +126,21 @@ export default [
 		},
 	},
 
+	// ES modules: the worklet imports these directly, so they are never loaded by a
+	// <script> tag and `import`/`export` must parse.
+	{
+		files: ['audio-effect.js', 'stereo-delay.js', 'custom-effect.js'],
+		languageOptions: {
+			sourceType: 'module',
+			globals: { ...globals.worker, sampleRate: 'writable' },
+		},
+	},
+
 	// AudioWorklets: no DOM, no importScripts, their own global scope
 	{
 		files: ['**/*.worklet.js'],
 		languageOptions: {
+			sourceType: 'module',
 			globals: {
 				...shared,
 				AudioWorkletProcessor: 'readonly',

@@ -3,6 +3,7 @@ console.log('in vocoder oscillator worklet');
 
 import { clearDelay, setupDelay, doDelay, initDelay }  from './stereo-delay.js';
 import { effect } from './audio-effect.js';
+import { customEffect } from './custom-effect.js';
 console.log('effect', effect);
 const VOCODER_DRY_OUTPUT = 0;
 const VOCODER_WET_OUTPUT = 1;
@@ -14,6 +15,7 @@ class Vocoder extends AudioWorkletProcessor {
 
 	constructor() {
 		super();
+		this.sampleCount = 0;
 		this.port.onmessage = event => this.onMessage(event);
 		this.port.postMessage({ type: 'created' });
 	}
@@ -26,6 +28,8 @@ class Vocoder extends AudioWorkletProcessor {
 		this.pan = .5;
 		initDelay(sampleRate, 3 * sampleRate);
 		effect.init(sampleRate);
+		customEffect.init(sampleRate);
+		this.sampleCount = 0;
 		for (let i = 0; i < overlap; i++)
 			this.outFrames[i] = this.createOutBuffer(fftSize, i * fftSize / overlap);
 
@@ -79,6 +83,20 @@ class Vocoder extends AudioWorkletProcessor {
 		if (d.type === 'set-delay') {
 			setupDelay(d.value);
 		}
+
+		// scriptlet dell'audio effect: compila, collauda e riferisce l'esito
+		if (d.type === 'custom-effect') {
+			const res = customEffect.setup(d.scripts);
+			this.port.postMessage(Object.assign({ type: 'custom-effect-result', id: d.id }, res));
+		}
+		if (d.type === 'custom-effect-off') {
+			customEffect.reset();
+		}
+		if (d.type === 'custom-effect-params') {
+			const res = customEffect.setParams(d.value);
+			if (!res.ok)
+				this.port.postMessage(Object.assign({ type: 'custom-effect-error' }, res));
+		}
 	}
 
 
@@ -97,18 +115,34 @@ class Vocoder extends AudioWorkletProcessor {
 		const wetRight = wetOuput[1];
 		const dryMono = dryOutput[0];
 
-		for (let i = 0; i < wetLeft.length; i++) {
-			let oscOutSample = 0;
-			for (let outFrame of this.outFrames)
-				oscOutSample += outFrame.getSample();
+		// il try avvolge l'intero blocco, non il singolo campione: se lo scriptlet
+		// utente esplode si perde un blocco, l'effetto custom si spegne e l'audio
+		// riparte dall'effetto di default invece di fermarsi
+		const custom = customEffect.isReady();
+		try {
+			for (let i = 0; i < wetLeft.length; i++) {
+				let oscOutSample = 0;
+				for (let outFrame of this.outFrames)
+					oscOutSample += outFrame.getSample();
 
-			dryMono[i] = oscOutSample;
-			let left = oscOutSample * this.panLeft;
-			let right = oscOutSample * this.panRight;
-			let effected = effect.process([left, right]);
-			let delOut = doDelay(effected[0], effected[1]);
-			wetLeft[i] = delOut[0];
-			wetRight[i] = delOut[1];
+				dryMono[i] = oscOutSample;
+				let left = oscOutSample * this.panLeft;
+				let right = oscOutSample * this.panRight;
+				let effected = custom
+					? customEffect.process(left, right, this.sampleCount++)
+					: effect.process([left, right]);
+				let delOut = doDelay(effected[0], effected[1]);
+				wetLeft[i] = delOut[0];
+				wetRight[i] = delOut[1];
+			}
+		}
+		catch (e) {
+			customEffect.reset();
+			this.port.postMessage({
+				type: 'custom-effect-error',
+				script: 'process',
+				message: `${e.name || 'Error'}: ${e.message}\n\nscriptlet: process\n\n${e.stack || ''}`
+			});
 		}
 		return true; // Continua a processare
 	}

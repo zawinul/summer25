@@ -268,6 +268,7 @@ const urlParams = getUrlParams();
 		});
 
 		customEdit.init();
+		customEffectEdit.init();
 
 	}
 
@@ -469,6 +470,9 @@ const urlParams = getUrlParams();
 		if (d.type == 'initialized') {
 			oscInitialized.resolve();
 			log('osc initialized');
+		}
+		if (d.type == 'custom-effect-result' || d.type == 'custom-effect-error') {
+			customEffectEdit.onWorkletMessage(d);
 		}
 	}
 

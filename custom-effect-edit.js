@@ -1,0 +1,289 @@
+/*
+	custom-effect-edit.js - collega il code editor generico all'audio effect custom.
+
+	E' il solo file che sa entrambe le cose: come si apre codeEditor e come si parla
+	al worklet. Inietta nell'editor i preset, l'help e le azioni try / save / save as;
+	codeEditor resta agnostico.
+
+	Catena: il worklet compila gli scriptlet in custom-effect.js e risponde con
+	l'esito, che l'editor mostra nel suo pannello output.
+*/
+
+let customEffectEdit = (function () {
+
+	const LIBRARY_URL = 'effect-presets.json';			// preset proposti, sola lettura
+	const STORE_KEY = 'summer25-custom-effects';		// libreria dell'utente, localStorage
+	const CURRENT_KEY = 'summer25-custom-effect';		// ultimo script in lavorazione
+	const REPLY_TIMEOUT = 3000;
+
+	// documento di partenza quando non c'e' ancora nulla in localStorage
+	const EMPTY = {
+		name: '',
+		description: '',
+		kind: 'user',
+		scripts: {
+			init: '',
+			onChange: '',
+			process: 'return [left, right];'
+		}
+	};
+
+	let pending = {};									// id richiesta -> resolve
+	let nextId = 1;
+	let activeName = '';
+
+	function log() {
+		let pars = ['fx-edit'];
+		for (let i = 0; i < arguments.length; i++) {
+			pars.push(arguments[i]);
+		}
+		console.log(...pars);
+	}
+
+	function init() {
+		$('.do-custom-effect-edit').on('click', open);
+		// i parametri che gli scriptlet vedono: pan piu' i due slider custom
+		$par('pan,customValue1,customValue2').on('input change', sendParams);
+		_showActive();
+	}
+
+	function open() {
+		return openEditor({
+			title: 'Custom audio effect',
+			activeScript: 'process',
+			document: _loadCurrent(),
+			presets: {
+				libraryUrl: LIBRARY_URL,
+				user: _userPresets
+			},
+			help: HELP,
+			actions: {
+				try: _doTry,
+				save: _doSave,
+				saveAs: _doSaveAs,
+			}
+		});
+	}
+
+	// --------------------------------------------------- dialogo col worklet
+
+	/*
+		Il worklet risponde con custom-effect-result (esito di una compilazione) o
+		custom-effect-error (esplosione a runtime, quando l'audio gira gia'):
+		main.js instrada qui i due messaggi.
+	*/
+	function onWorkletMessage(d) {
+		if (d.type == 'custom-effect-result') {
+			const resolve = pending[d.id];
+			delete pending[d.id];
+			if (!d.ok)
+				activeName = '';
+			_showActive();
+			if (resolve)
+				resolve(d);
+			return;
+		}
+
+		if (d.type == 'custom-effect-error') {
+			log('errore a runtime nell\'effetto custom, torno all\'effetto di default', d.message);
+			activeName = '';
+			_showActive();
+			if (codeEditor.isOpen())
+				codeEditor.showError(d, 'Effect');
+		}
+	}
+
+	function _apply(scripts) {
+		if (!vocoderOscillatorNode)
+			return Promise.resolve({ ok: false, message: 'audio non ancora avviato: premi play e riprova' });
+
+		// i parametri prima degli script: onChange, che gira dentro il setup,
+		// deve gia' vedere i valori veri dei cursori
+		sendParams();
+
+		return new Promise(resolve => {
+			const id = nextId++;
+			pending[id] = resolve;
+			vocoderOscillatorNode.port.postMessage({ type: 'custom-effect', id, scripts });
+			setTimeout(() => {
+				if (!pending[id])
+					return;
+				delete pending[id];
+				resolve({ ok: false, message: 'nessuna risposta dal worklet' });
+			}, REPLY_TIMEOUT);
+		});
+	}
+
+	// chiamata a ogni movimento dei controlli che gli scriptlet possono leggere
+	function sendParams() {
+		if (!vocoderOscillatorNode)
+			return;
+		vocoderOscillatorNode.port.postMessage({
+			type: 'custom-effect-params',
+			value: {
+				pan: $parval('pan'),
+				p1: $parval('customValue1'),
+				p2: $parval('customValue2')
+			}
+		});
+	}
+
+	function _showActive() {
+		$('#custom-effect-value').text(activeName || '-');
+	}
+
+	// ------------------------------------------------- azioni dell'editor
+
+	async function _doTry(doc) {
+		const res = await _apply(doc.scripts);
+		if (res.ok) {
+			activeName = doc.name || 'custom';
+			_showActive();
+			_saveCurrent(doc);
+		}
+		return res;
+	}
+
+	async function _doSave(doc) {
+		// salvare vuol dire anche mandare in onda: non ha senso salvare cio' che non compila
+		const res = await _doTry(doc);
+		if (!res.ok)
+			return res;
+		return _store(doc.name, doc);
+	}
+
+	async function _doSaveAs(doc, newName) {
+		const res = await _doTry(doc);
+		if (!res.ok)
+			return res;
+		return _store(newName, doc);
+	}
+
+	// ------------------------------------------------------- persistenza
+
+	function _readStore() {
+		try {
+			return JSON.parse(localStorage.getItem(STORE_KEY)) || {};
+		}
+		catch (e) {
+			log('libreria degli effetti illeggibile', e);
+			return {};
+		}
+	}
+
+	function _store(name, doc) {
+		try {
+			const store = _readStore();
+			store[name] = {
+				name,
+				description: doc.description || '',
+				kind: 'user',
+				scripts: doc.scripts
+			};
+			localStorage.setItem(STORE_KEY, JSON.stringify(store));
+			_saveCurrent(store[name]);
+			activeName = name;
+			_showActive();
+			return { ok: true };
+		}
+		catch (e) {
+			return { ok: false, message: `salvataggio fallito: ${e.message}` };
+		}
+	}
+
+	function _loadCurrent() {
+		try {
+			const doc = JSON.parse(localStorage.getItem(CURRENT_KEY));
+			if (doc && doc.scripts)
+				return doc;
+		}
+		catch (e) {
+			log('ultimo script illeggibile', e);
+		}
+		return EMPTY;
+	}
+
+	function _saveCurrent(doc) {
+		try {
+			localStorage.setItem(CURRENT_KEY, JSON.stringify({
+				name: doc.name || '',
+				description: doc.description || '',
+				kind: doc.kind || 'user',
+				scripts: doc.scripts
+			}));
+		}
+		catch (e) {
+			log('non riesco a ricordare l\'ultimo script', e);
+		}
+	}
+
+	// la categoria "user" iniettata nell'editor: viene riletta a ogni salvataggio
+	function _userPresets() {
+		const store = _readStore();
+		return Object.keys(store).map(name => ({
+			name: store[name].name,
+			description: store[name].description || '',
+			kind: 'user',
+			scripts: store[name].scripts
+		}));
+	}
+
+	// -------------------------------------------------------------- help
+
+	const HELP = `
+		<h1>Custom audio effect</h1>
+		<p>I tre scriptlet lavorano sull'uscita stereo del vocoder, dopo il pan e prima
+		del delay. Formano un blocco unico: si provano e si salvano insieme.</p>
+
+		<h2>Quando gira ciascuno</h2>
+		<table>
+			<thead><tr><th>scriptlet</th><th>quando</th><th>a cosa serve</th></tr></thead>
+			<tbody>
+				<tr><td><b>init</b></td><td>una volta, all'applicazione</td><td>azzerare lo stato in <code>mem</code></td></tr>
+				<tr><td><b>onChange</b></td><td>a ogni movimento dei parametri</td><td>ricalcolare i coefficienti</td></tr>
+				<tr><td><b>process</b></td><td>per ogni campione</td><td>produrre il suono</td></tr>
+			</tbody>
+		</table>
+
+		<h2>Cosa hai in mano</h2>
+		<table>
+			<tbody>
+				<tr><td><code>left</code>, <code>right</code></td><td>il campione in ingresso, solo in <b>process</b></td></tr>
+				<tr><td><code>t</code></td><td>indice del campione dall'avvio, solo in <b>process</b></td></tr>
+				<tr><td><code>mem</code></td><td>oggetto libero che sopravvive fra una chiamata e l'altra</td></tr>
+				<tr><td><code>sampleRate</code></td><td>campioni al secondo</td></tr>
+				<tr><td><code>pan</code></td><td>il cursore Pan, da 0 a 1</td></tr>
+				<tr><td><code>p1</code>, <code>p2</code></td><td>i due slider <i>custom value</i> del pannello combine, da 0 a 1</td></tr>
+			</tbody>
+		</table>
+
+		<p><b>process</b> deve ritornare <code>[left, right]</code>, due numeri finiti.
+		E' l'unico obbligo: senza quello lo script viene rifiutato.</p>
+
+		<h2>Attenzione</h2>
+		<p><b>process</b> viene chiamato decine di migliaia di volte al secondo sul thread
+		audio: tienilo corto, e sposta in <b>onChange</b> ogni calcolo che dipende solo dai
+		parametri. Se lo script solleva un errore mentre suona, l'effetto custom si spegne
+		da solo e il suono torna a passare pulito.</p>
+
+		<h2>Comandi</h2>
+		<p><kbd>Ctrl</kbd>+<kbd>Enter</kbd> prova · <kbd>Ctrl</kbd>+<kbd>S</kbd> salva ·
+		<kbd>F1</kbd> questo help · <kbd>Esc</kbd> chiude.</p>
+		<p>Salvare comporta una prova: quello che non compila non viene salvato. Un
+		attimo prima del salvataggio puoi rivedere il commento associato.</p>
+
+		<h2>I due gruppi di preset</h2>
+		<p>La lista distingue <b>library</b>, i preset proposti, che arrivano dal file
+		<code>effect-presets.json</code> e sono di sola lettura, da <b>user</b>, i tuoi,
+		che vivono nel browser (localStorage). Partendo da un preset di libreria il
+		pulsante <i>Save</i> resta spento: usa <i>Save as</i> per farne una copia tua,
+		che da quel momento potrai risalvare quante volte vuoi.</p>
+	`;
+
+	return {
+		init,
+		open,
+		sendParams,
+		onWorkletMessage
+	};
+})();
