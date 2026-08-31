@@ -913,6 +913,7 @@ const urlParams = getUrlParams();
 
 
 	async function restoreBytes(arrayBuffer) {
+		vocoderWorker.postMessage({ type: 'set-status', data: { clearDelay: true } })
 		const jsonBytes = new Uint8Array(arrayBuffer);
 
 		for (let i = 0; i < fileMagic.length; i++) {
@@ -951,66 +952,6 @@ const urlParams = getUrlParams();
 
 	}
 
-	// function restoreData(obj) {
-	// 	if (obj.version && obj.version == 2)
-	// 		return restoreDataV2(obj);
-
-	// 	mousepad.setWave('x', waveX, obj.xname);
-	// 	$('.xwavename').text(wlabel(obj.xname));
-	// 	mousepad.setWave('y', waveY, obj.yname);
-	// 	$('.ywavename').text(wlabel(obj.yname));
-
-	// 	let xpayload = {
-	// 		type: 'set-wave',
-	// 		index: 'x',
-	// 		buffer: waveX.buffer
-	// 	};
-	// 	vocoderWorker.postMessage(xpayload);
-
-	// 	let ypayload = {
-	// 		type: 'set-wave',
-	// 		index: 'y',
-	// 		buffer: waveY.buffer
-	// 	};
-	// 	vocoderWorker.postMessage(ypayload);
-
-	// 	$par('amp').val(obj.amp);
-	// 	$par('amp').trigger('input');
-	// 	$par("merge-mode").val(obj.mergeMode).trigger('input');
-	// 	$par("merge-mix").val(obj.mergeParam).trigger('input');
-
-	// 	if (obj.motion) {
-	// 		for (let par in obj.motion) {
-	// 			if (obj.motion[par] !== null) {
-	// 				$par(par).val(obj.motion[par]);
-	// 			}
-	// 		}
-	// 	}
-	// 	if (obj.effect) {
-	// 		for (let par in obj.effect) {
-	// 			if (obj.effect[par] !== null) {
-	// 				if (par == 'delayMode') {
-	// 					$(`[name="delay-mode"]`).prop('checked', false);
-	// 					$(`[name="delay-mode"][value="${obj.effect[par]}"]`).prop('checked', true);
-	// 				} else {
-	// 					$par(par).val(obj.effect[par]);
-	// 				}
-	// 			}
-	// 		}
-	// 	}
-	// 	if (obj.pad) {
-	// 		mousepad.setStatus(obj.pad);
-	// 	}
-	// 	if (obj.osc) {
-	// 		Object.assign(oscInStatus, obj.osc);
-	// 		vocoderWorker.postMessage({ type: 'set-status', data: oscInStatus });
-	// 	}
-	// 	mousepad.redraw();
-	// 	setTimeout(() => function () {
-	// 		$('[par]').trigger('change');
-	// 	});
-
-	// }
 
 	function restoreDataV2(obj) {
 		mousepad.setWave('x', waveX, obj.xname);

@@ -235,10 +235,6 @@ mousepad = (function () {
 
 
 		$('.effects-controls [par]').on('input change', updateEffectsParams);
-		$('[name="delay-mode"]').on('click', function (evt) {
-			let delayMode = $('[name="delay-mode"]:checked').val();
-			$par('delay-mode').val(delayMode).trigger('change');
-		});
 
 		$('.enable-feature').on('click', function (evt) {
 			let t = this;
@@ -515,7 +511,18 @@ mousepad = (function () {
 		for (let k in canvases)
 			createCanvas(k, w, inner);
 
+		// let rule = `
+		// <style class="temp_sbpanel_style">
+		// [mode="motion_temp"] .subpanel { 
+		// 	padding-left: ${BANDW + 1}px; padding-top: ${BANDW + 1}px; 
+		// }
+		// </style>
+		// `;
+		// $('.temp_sbpanel_style').remove();
+		// $('head').append(rule);
+
 		$('.subpanel').css({ paddingLeft: BANDW + 1, paddingTop: BANDW + 1 });
+
 		if (!spectreCanvas)
 			spectreCanvas = createSpectreCanvas();
 		redraw();
@@ -692,34 +699,42 @@ mousepad = (function () {
 
 
 
-		//[name="delay-mode"], #left-delay, #right-delay, #delay-feedback, #delay-lopass, #delay-mix'
-		let delayMode = $par('delay-mode').val();
 		let ldelay = delayLengthRescale($parval("ldelay"));
 		let rdelay = delayLengthRescale($parval("rdelay"));
 		let feedback = $parval("feedback");
+		let pingpong = $parval("pingpong");
 		let lopass = $parval("lopass");
 		let mix = $parval("delmix");
+		let pan = $parval("pan");
 		if (!$parval("enable-delay"))
 			mix = 0;
 
 		$('#left-delay-value').text(ldelay.toFixed(3) + ' ms');
 		$('#right-delay-value').text(rdelay.toFixed(3) + ' ms');
 		$('#delay-feedback-value').text(feedback.toFixed(3) + ' %');
+		$('#delay-pingpong-value').text(pingpong.toFixed(3) + ' %');
 		$('#delay-lopass-value').text(alphaToCutoff(lopass).toFixed(1) + ' Hz');
 		$('#delay-mix-value').text(mix.toFixed(3) + ' %');
 
 		$('#transpose-x-value').text($parval('transposeX'));
 		$('#transpose-y-value').text($parval('transposeY'));
 		$('#transpose-m-value').text($parval('transposeM'));
-
+		$('#pan-value').text(`L ${Math.round((1 - pan) * 100)}% / R ${Math.round(pan * 100)}%`);
 		vocoderOscillatorNode.port.postMessage({
-			type: 'set-delay', data: {
-				mode: delayMode,
+			type: 'set-delay', value: {
 				ldelay,
 				rdelay,
 				feedback,
 				lopass,
+				pingpong,
 				mix,
+			}
+		});
+
+		vocoderOscillatorNode.port.postMessage({
+			type: 'set', value: {
+				pan,
+				altro: .123
 			}
 		});
 

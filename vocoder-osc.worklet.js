@@ -1,27 +1,14 @@
 
 console.log('in vocoder oscillator worklet');
 
+import { clearDelay, setupDelay, doDelay, initDelay }  from './stereo-delay.js';
+import { effect } from './audio-effect.js';
+console.log('effect', effect);
 const VOCODER_DRY_OUTPUT = 0;
 const VOCODER_WET_OUTPUT = 1;
 
 let sampleRate;
-let delSize;
-let lbuff;
-let rbuff;
 
-const MODE_PARALLEL = 1;
-const MODE_PINGPONG_L = 2;
-const MODE_PINGPONG_R = 3;
-// const MODE_PINGPONG_LR = 4;
-
-
-function log() {
-	let pars = ['voc-osc'];
-	for (let i = 0; i < arguments.length; i++) {
-		pars.push(arguments[i]);
-	}
-	console.log(...pars);
-}
 
 class Vocoder extends AudioWorkletProcessor {
 
@@ -36,11 +23,9 @@ class Vocoder extends AudioWorkletProcessor {
 		this.overlap = overlap;
 		this.sampleRate = sampleRate = _sampleRate;
 		this.outFrames = [];
-
-		delSize = 3 * sampleRate;
-		lbuff = new Float32Array(delSize).fill(0);
-		rbuff = new Float32Array(delSize).fill(0);
-
+		this.pan = .5;
+		initDelay(sampleRate, 3 * sampleRate);
+		effect.init(sampleRate);
 		for (let i = 0; i < overlap; i++)
 			this.outFrames[i] = this.createOutBuffer(fftSize, i * fftSize / overlap);
 
@@ -72,17 +57,19 @@ class Vocoder extends AudioWorkletProcessor {
 
 	async onMessage(event) {
 		let d = event.data;
-		//log('on osc msg', d.type)
 		if (d.type == 'init') {
 			this.init(d.fftSize, d.overlap, d.sampleRate);
 			this.port.postMessage({ type: 'initialized' });
 		}
 		if (d.type === 'set') {
-			//log('set', d.value);
 			Object.assign(this, d.value);
 			if (d.clearDelay)
 				clearDelay();
+			this.panLeft = Math.cos(this.pan * Math.PI / 2);
+			this.panRight = Math.sin(this.pan * Math.PI / 2);
+			console.log(`pan: ${this.pan}, left: ${this.panLeft}, right: ${this.panRight}`);
 		}
+
 		if (d.type === 'new-frame') {
 			this.lastFrame.set(d.data)
 		}
@@ -90,7 +77,7 @@ class Vocoder extends AudioWorkletProcessor {
 			this.port.postMessage({ type: 'dump', data: { frames: this.outFrames, lastFrame: this.lastFrame } });
 		}
 		if (d.type === 'set-delay') {
-			Object.assign(delParams, d.data);
+			setupDelay(d.value);
 		}
 	}
 
@@ -116,8 +103,10 @@ class Vocoder extends AudioWorkletProcessor {
 				oscOutSample += outFrame.getSample();
 
 			dryMono[i] = oscOutSample;
-
-			let delOut = delay(oscOutSample);
+			let left = oscOutSample * this.panLeft;
+			let right = oscOutSample * this.panRight;
+			let effected = effect.process([left, right]);
+			let delOut = doDelay(effected[0], effected[1]);
 			wetLeft[i] = delOut[0];
 			wetRight[i] = delOut[1];
 		}
@@ -125,75 +114,5 @@ class Vocoder extends AudioWorkletProcessor {
 	}
 }
 
-
-let delParams = {
-	mode: 1,
-	ldelay: 1,
-	rdelay: .5,
-	feedback: 0,
-	lopass: 1,
-	mix: 0
-}
-let wcur = 0;
-let lastL = 0, lastR = 0, filteredFeedback = 0;
-
-function delay(input) {
-	let ldelSamples = Math.round(delParams.ldelay * sampleRate);
-	let rdelSamples = Math.round(delParams.rdelay * sampleRate);
-
-	let leftDelayOut = lbuff[(wcur - ldelSamples + delSize) % delSize];
-	let rightDelayOut = rbuff[(wcur - rdelSamples + delSize) % delSize];
-	// lastL += (leftDelayOut - lastL) * delParams.lopass;
-	// lastR += (rightDelayOut - lastR) * delParams.lopass;
-	// if (Number.isNaN(lastL) || Number.isNaN(lastR)) {
-	// 	lastL = 0;
-	// 	lastR = 0;
-	// }
-	let leftDelayIn = 0, rightDelayIn = 0;
-	if (delParams.mode == MODE_PARALLEL) {
-		let fb = leftDelayOut + rightDelayOut;
-		filteredFeedback += (fb - filteredFeedback) * delParams.lopass;
-		if (Number.isNaN(filteredFeedback)) filteredFeedback = 0;
-		leftDelayIn  = input + filteredFeedback * delParams.feedback;
-		rightDelayIn = input + filteredFeedback * delParams.feedback;
-	}
-	else if (delParams.mode == MODE_PINGPONG_L) {
-		let fb = rightDelayOut;
-		filteredFeedback += (fb - filteredFeedback) * delParams.lopass;
-		if (Number.isNaN(filteredFeedback)) filteredFeedback = 0;
-		leftDelayIn = input + filteredFeedback * delParams.feedback;
-		rightDelayIn = leftDelayOut;
-	}
-	else if (delParams.mode == MODE_PINGPONG_R) {
-		let fb = leftDelayOut;
-		filteredFeedback += (fb - filteredFeedback) * delParams.lopass;
-		if (Number.isNaN(filteredFeedback)) filteredFeedback = 0;
-		leftDelayIn = rightDelayOut;
-		rightDelayIn = input + filteredFeedback * delParams.feedback;
-	}
-	// let lin = delParams.mode!=MODE_PINGPONG_R ? input : 0;
-	// let rin = delParams.mode!=MODE_PINGPONG_L ? input : 0;
-	// if (delParams.mode==MODE_PARALLEL) {
-	// 	lin += lastL*delParams.feedback;
-	// 	rin += lastR*delParams.feedback;
-	// }
-	// else {
-	// 	lin += lastR*delParams.feedback;
-	// 	rin += lastL*delParams.feedback;
-	// }
-
-	lbuff[wcur] = leftDelayIn;
-	rbuff[wcur] = rightDelayIn;
-
-	wcur = (wcur + 1) % delSize;
-	let outl = input * .5 * (1 - delParams.mix) + leftDelayOut * delParams.mix;
-	let outr = input * .5 * (1 - delParams.mix) + rightDelayOut * delParams.mix;
-	return [outl, outr];
-}
-
-function clearDelay() {
-	lbuff.fill(0);
-	rbuff.fill(0);
-}
 
 registerProcessor('phase-vocoder-processor', Vocoder);

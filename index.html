@@ -271,33 +271,7 @@
 								</select>
 								<span class="spaceright"></span>
 							</div>
-							<!-- <div class="control-group">
-								<label class="indent">Y shape</label>
-								<select par="ylfowave">
-									<option value="0">sine</option>
-									<option value="1" selected>cosine</option>
-									<option value="2">triangle</option>
-									<option value="3">saw up</option>
-									<option value="4">saw down</option>
-									<option value="5">square</option>
-								</select>
-							</div> -->
-							<!-- <div class="control-group">
-								<label class="indent">Y/X freq ratio</label>
-								<select par="lforatio">
-									<option value="1">1</option>
-									<option value="2">2</option>
-									<option value="3">3</option>
-									<option value="4">4</option>
-									<option value=".5">1/2</option>
-									<option value=".3333">1/3</option>
-									<option value=".25">1/4</option>
-									<option value=".6666667">2/3</option>
-									<option value="1.5">3/2</option>
-									<option value="1.3333333">4/3</option>
-									<option value=".75">3/4</option>
-								</select>
-							</div> -->
+
 							<div class="control-group">
 								<label class="indent">Phase shift</label>
 								<input type="range" min="0" max="3.141592" value="0" step=".005" par="lfodeltaph">
@@ -356,6 +330,14 @@
 							<option value="0" label="0"></option>
 							<option value="12" label="12"></option>
 						</datalist>
+						<h3>Pan
+						</h3>
+						<div class="control-group">
+							<label>Pan</label>
+							<input type="range" par="pan" min="0" max="1" value=".5" step="0.01">
+							<span class="text" id="pan-value"></span>
+						</div>
+
 						<h3>Delay
 							<input type="checkbox" checked class="enable-feature delay" dest="enable-delay" isBoolean>
 						</h3>
@@ -363,19 +345,12 @@
 
 
 						<div class="control-group">
-							<label>Delay mode</label>
-							<input type="radio" name="delay-mode" value="1" checked style="margin-left: 0px"> Parallel
-							<input type="radio" name="delay-mode" value="2"> Pong L => R
-							<input type="radio" name="delay-mode" value="3"> Pong R => L
-							<input type="hidden" par="delay-mode" value="2">
-						</div>
-						<div class="control-group">
-							<label>Left Delay</label>
+							<label>L Del Time</label>
 							<input type="range" par="ldelay" min="0" max="1" value=".35" step="0.005">
 							<span class="text" id="left-delay-value"></span>
 						</div>
 						<div class="control-group">
-							<label>Right Delay</label>
+							<label>R Del Time</label>
 							<input type="range" par="rdelay" min="0" max="1" value=".4" step="0.005">
 							<span class="text" id="right-delay-value"></span>
 						</div>
@@ -385,12 +360,17 @@
 							<span class="text" id="delay-feedback-value"></span>
 						</div>
 						<div class="control-group">
+							<label>Ping pong</label>
+							<input type="range" par="pingpong" min="0" max="1" value="0" step="0.005">
+							<span class="text" id="delay-pingpong-value"></span>
+						</div>
+						<div class="control-group">
 							<label>HF Dump</label>
 							<input type="range" par="lopass" min="0" max="1" value=".95" step="0.005">
 							<span class="text" id="delay-lopass-value"></span>
 						</div>
 						<div class="control-group">
-							<label>Dry-Wet Balance</label>
+							<label>Dry-Wet</label>
 							<input type="range" par="delmix" min="0" max="1" value="0" step="0.005">
 							<span class="text" id="delay-mix-value"></span>
 						</div>
