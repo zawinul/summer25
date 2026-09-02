@@ -21,8 +21,8 @@
 const cfg = {
 	sampleRate: 0,
 	pan: .5,
-	p1: 0,
-	p2: 0
+	p1: .5, p2: .5, p3: .5, p4: .5,
+	p5: .5, p6: .5, p7: .5, p8: .5
 };
 const mem = {};
 

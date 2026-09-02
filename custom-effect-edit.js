@@ -2,7 +2,8 @@
 	custom-effect-edit.js - collega il code editor generico all'audio effect custom.
 
 	E' il solo file che sa entrambe le cose: come si apre codeEditor e come si parla
-	al worklet. Inietta nell'editor i preset, l'help e le azioni try / save / save as;
+	al worklet. Inietta nell'editor i preset, l'help, gli 8 parametri utente
+	(p1..p8, cursori nella modale) e le azioni try / commit / revert / save / save as;
 	codeEditor resta agnostico.
 
 	Catena: il worklet compila gli scriptlet in custom-effect.js e risponde con
@@ -16,6 +17,20 @@ let customEffectEdit = (function () {
 	const CURRENT_KEY = 'summer25-custom-effect';		// ultimo script in lavorazione
 	const REPLY_TIMEOUT = 3000;
 
+	// gli 8 parametri utente dell'effetto: indipendenti dai cursori del pannello
+	// combine, vivono nella modale e vengono salvati con l'effetto
+	const PARAM_NAMES = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
+	const PARAM_DEFAULT = 0.5;
+	const PARAM_SPEC = PARAM_NAMES.map(name => ({
+		name,
+		label: name,
+		min: 0,
+		max: 1,
+		step: 0.01,
+		default: PARAM_DEFAULT,
+		ticks: [0, 0.25, 0.5, 0.75, 1]
+	}));
+
 	// documento di partenza quando non c'e' ancora nulla in localStorage
 	const EMPTY = {
 		name: '',
@@ -25,12 +40,37 @@ let customEffectEdit = (function () {
 			init: '',
 			onChange: '',
 			process: 'return [left, right];'
-		}
+		},
+		params: {}
 	};
 
 	let pending = {};									// id richiesta -> resolve
 	let nextId = 1;
 	let activeName = '';
+	let runningScripts = null;							// scriptlet confermati in onda (null = effetto di default)
+	let runningName = '';
+	let runningParams = _defaultParams();				// valori dei cursori confermati in onda
+	let effectParams = _defaultParams();					// valori correnti mandati al worklet
+
+	function _defaultParams() {
+		const o = {};
+		for (let n of PARAM_NAMES)
+			o[n] = PARAM_DEFAULT;
+		return o;
+	}
+
+	// prende i valori numerici validi da p, gli altri restano al default
+	function _mergeParams(p) {
+		const o = _defaultParams();
+		if (p) {
+			for (let n of PARAM_NAMES) {
+				const v = Number(p[n]);
+				if (isFinite(v))
+					o[n] = Math.min(1, Math.max(0, v));
+			}
+		}
+		return o;
+	}
 
 	function log() {
 		let pars = ['fx-edit'];
@@ -42,16 +82,21 @@ let customEffectEdit = (function () {
 
 	function init() {
 		$('.do-custom-effect-edit').on('click', open);
-		// i parametri che gli scriptlet vedono: pan piu' i due slider custom
-		$par('pan,customValue1,customValue2').on('input change', sendParams);
+		// il solo controllo dell'app che gli scriptlet vedono e' il pan: gli 8
+		// parametri utente vivono nella modale di edit
+		$par('pan').on('input change', sendParams);
+		effectParams = _mergeParams(_loadCurrent().params);
 		_showActive();
 	}
 
 	function open() {
+		const doc = _loadCurrent();
+		effectParams = _mergeParams(doc.params);
 		return openEditor({
 			title: 'Custom audio effect',
 			activeScript: 'process',
-			document: _loadCurrent(),
+			document: doc,
+			params: PARAM_SPEC,
 			presets: {
 				libraryUrl: LIBRARY_URL,
 				user: _userPresets
@@ -59,6 +104,9 @@ let customEffectEdit = (function () {
 			help: HELP,
 			actions: {
 				try: _doTry,
+				commit: _doCommit,
+				revert: _doRevert,
+				paramChange: _doParamChange,
 				save: _doSave,
 				saveAs: _doSaveAs,
 			}
@@ -114,18 +162,21 @@ let customEffectEdit = (function () {
 		});
 	}
 
-	// chiamata a ogni movimento dei controlli che gli scriptlet possono leggere
+	// chiamata a ogni movimento dei controlli che gli scriptlet possono leggere:
+	// il pan dell'app piu' gli 8 parametri utente tenuti in effectParams
 	function sendParams() {
 		if (!vocoderOscillatorNode)
 			return;
 		vocoderOscillatorNode.port.postMessage({
 			type: 'custom-effect-params',
-			value: {
-				pan: $parval('pan'),
-				p1: $parval('customValue1'),
-				p2: $parval('customValue2')
-			}
+			value: Object.assign({ pan: $parval('pan') }, effectParams)
 		});
+	}
+
+	// un cursore mosso nella modale: aggiorna i valori vivi e li manda al worklet
+	function _doParamChange(doc) {
+		effectParams = _mergeParams(doc.params);
+		sendParams();
 	}
 
 	function _showActive() {
@@ -134,13 +185,50 @@ let customEffectEdit = (function () {
 
 	// ------------------------------------------------- azioni dell'editor
 
+	function _cloneScripts(s) {
+		s = s || {};
+		return { init: s.init || '', onChange: s.onChange || '', process: s.process || '' };
+	}
+
+	// Try: manda in onda gli scriptlet "in prova". Non tocca runningScripts: la
+	// prova diventa definitiva solo con _doCommit (OK dell'editor).
 	async function _doTry(doc) {
+		effectParams = _mergeParams(doc.params);
 		const res = await _apply(doc.scripts);
 		if (res.ok) {
 			activeName = doc.name || 'custom';
 			_showActive();
 			_saveCurrent(doc);
 		}
+		return res;
+	}
+
+	// OK dell'editor: la prova e' promossa a codice in onda.
+	function _doCommit(doc) {
+		runningScripts = _cloneScripts(doc.scripts);
+		runningParams = _mergeParams(doc.params);
+		runningName = doc.name || 'custom';
+		effectParams = _mergeParams(doc.params);
+		activeName = runningName;
+		_showActive();
+		_saveCurrent(doc);
+		return { ok: true };
+	}
+
+	// Not OK dell'editor (o errore durante la prova): rimette in onda il codice
+	// precedente. _apply rifa' girare setup(), cioe' init e onChange.
+	async function _doRevert() {
+		if (!runningScripts) {
+			if (vocoderOscillatorNode)
+				vocoderOscillatorNode.port.postMessage({ type: 'custom-effect-off' });
+			activeName = '';
+			_showActive();
+			return { ok: true };
+		}
+		effectParams = Object.assign({}, runningParams);
+		const res = await _apply(runningScripts);
+		activeName = res.ok ? runningName : '';
+		_showActive();
 		return res;
 	}
 
@@ -178,10 +266,16 @@ let customEffectEdit = (function () {
 				name,
 				description: doc.description || '',
 				kind: 'user',
-				scripts: doc.scripts
+				scripts: doc.scripts,
+				params: _mergeParams(doc.params)
 			};
 			localStorage.setItem(STORE_KEY, JSON.stringify(store));
 			_saveCurrent(store[name]);
+			// salvare comporta gia' una prova andata a buon fine: e' codice in onda
+			runningScripts = _cloneScripts(doc.scripts);
+			runningParams = _mergeParams(doc.params);
+			effectParams = _mergeParams(doc.params);
+			runningName = name;
 			activeName = name;
 			_showActive();
 			return { ok: true };
@@ -209,7 +303,8 @@ let customEffectEdit = (function () {
 				name: doc.name || '',
 				description: doc.description || '',
 				kind: doc.kind || 'user',
-				scripts: doc.scripts
+				scripts: doc.scripts,
+				params: _mergeParams(doc.params)
 			}));
 		}
 		catch (e) {
@@ -224,7 +319,8 @@ let customEffectEdit = (function () {
 			name: store[name].name,
 			description: store[name].description || '',
 			kind: 'user',
-			scripts: store[name].scripts
+			scripts: store[name].scripts,
+			params: store[name].params || {}
 		}));
 	}
 
@@ -253,9 +349,13 @@ let customEffectEdit = (function () {
 				<tr><td><code>mem</code></td><td>oggetto libero che sopravvive fra una chiamata e l'altra</td></tr>
 				<tr><td><code>sampleRate</code></td><td>campioni al secondo</td></tr>
 				<tr><td><code>pan</code></td><td>il cursore Pan, da 0 a 1</td></tr>
-				<tr><td><code>p1</code>, <code>p2</code></td><td>i due slider <i>custom value</i> del pannello combine, da 0 a 1</td></tr>
+				<tr><td><code>p1</code> … <code>p8</code></td><td>gli otto cursori sotto agli editor, da 0 a 1, salvati con l'effetto</td></tr>
 			</tbody>
 		</table>
+
+		<p>I cursori <code>p1</code>…<code>p8</code> sono indipendenti dai <i>custom value</i>
+		del pannello combine: si regolano qui nella modale e ogni movimento rilancia
+		<b>onChange</b>. Fanno parte del preset, quindi ognuno riapre con le sue posizioni.</p>
 
 		<p><b>process</b> deve ritornare <code>[left, right]</code>, due numeri finiti.
 		E' l'unico obbligo: senza quello lo script viene rifiutato.</p>
@@ -269,6 +369,10 @@ let customEffectEdit = (function () {
 		<h2>Comandi</h2>
 		<p><kbd>Ctrl</kbd>+<kbd>Enter</kbd> prova · <kbd>Ctrl</kbd>+<kbd>S</kbd> salva ·
 		<kbd>F1</kbd> questo help · <kbd>Esc</kbd> chiude.</p>
+		<p>Dopo <i>Try</i> il codice gira in prova: la barra mostra <b>OK</b> e <b>Not OK</b>
+		al posto di Save / Save as / Close. <b>OK</b> conferma; <b>Not OK</b> (o <kbd>Esc</kbd>)
+		rimette in onda il codice di prima rifacendo girare init e onChange, lasciando
+		intatto il testo nell'editor. Un errore durante la prova vale come <b>Not OK</b>.</p>
 		<p>Salvare comporta una prova: quello che non compila non viene salvato. Un
 		attimo prima del salvataggio puoi rivedere il commento associato.</p>
 

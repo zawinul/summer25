@@ -107,6 +107,7 @@ export default [
 				jQuery: 'readonly',
 				require: 'readonly',
 				monaco: 'readonly',
+				jsyaml: 'readonly',
 			},
 		},
 		rules: { ...js.configs.recommended.rules, ...errorRules },

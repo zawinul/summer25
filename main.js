@@ -937,7 +937,7 @@ const urlParams = getUrlParams();
 			}
 		}
 		jsonText = jsonText.substring(0, jsonText.length - jsonTerminator.length);
-		let json = JSON.parse(jsonText);
+		let json = jsonText.trimStart().startsWith('{') ? JSON.parse(jsonText) : jsyaml.load(jsonText);
 		console.log(json);
 
 		let xsize = json.xlength * Float32Array.BYTES_PER_ELEMENT;
@@ -1061,7 +1061,7 @@ const urlParams = getUrlParams();
 			d.par[par] = val;
 		})
 
-		let txt = fileMagic + '\n' + JSON.stringify(d, null, 2) + '\n' + jsonTerminator;
+		let txt = fileMagic + '\n' + jsyaml.dump(d) + jsonTerminator;
 		return concatenateBytes(txt, wx, wy);
 	}
 

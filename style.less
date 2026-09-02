@@ -1040,7 +1040,8 @@ body#the-body.player {
 	}
 
 	.ce-pane {
-		flex: 0 0 96px;
+		// i pannelli richiusi restano bassi per far posto ai cursori
+		flex: 0 0 70px;
 		display: flex;
 		flex-direction: column;
 		min-height: 0;
@@ -1223,6 +1224,75 @@ body#the-body.player {
 		}
 	}
 
+	// --- gli 8 parametri utente: due file da quattro ----------------------
+
+	.ce-params {
+		flex: 0 0 auto;
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		gap: 3px 20px;
+		padding: 7px 12px;
+		background-color: #eceff1;
+		border-top: 1px solid #cfd8dc;
+	}
+
+	.ce-param {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		min-width: 0;
+	}
+
+	.ce-param-label {
+		flex: 0 0 auto;
+		width: 22px;
+		font-weight: bold;
+		color: #546e7a;
+	}
+
+	.ce-param-track {
+		position: relative;
+		flex: 1 1 auto;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		height: 18px;
+	}
+
+	// le tacche 0 / .25 / .5 / .75 / 1: sporgono sopra e sotto il filo del
+	// cursore. Il rientro left/right pareggia il raggio del pomello, cosi' la
+	// prima e l'ultima cadono agli estremi della corsa
+	.ce-param-ticks {
+		position: absolute;
+		left: 7px;
+		right: 7px;
+		top: 50%;
+		height: 11px;
+		margin-top: -6px;
+		pointer-events: none;
+	}
+
+	.ce-param-slider {
+		position: relative;
+		width: 100%;
+		min-width: 0;
+		height: 18px;
+		margin: 0;
+		padding: 0;
+		border: none;
+		border-radius: 0;
+		background: transparent;
+		cursor: pointer;
+	}
+
+	.ce-param-value {
+		flex: 0 0 auto;
+		width: 30px;
+		text-align: right;
+		font-family: 'Courier New', Courier, monospace;
+		color: #263238;
+	}
+
 	// --- barra dei comandi -------------------------------------------------
 
 	.ce-bar {
@@ -1269,5 +1339,20 @@ body#the-body.player {
 		&.error {
 			color: #c62828;
 		}
+	}
+
+	// conferma del Try: prendono il posto di Save / Save as / Close
+	.ce-ok {
+		background-color: #2e7d32;
+		color: #ffffff;
+		border: 1px solid #1b5e20;
+		font-weight: bold;
+	}
+
+	.ce-notok {
+		background-color: #fbe9e7;
+		color: #c62828;
+		border: 1px solid #e0a9a1;
+		font-weight: bold;
 	}
 }

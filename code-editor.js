@@ -26,6 +26,11 @@
 			                                    // il pulsante Help compare solo se il testo c'e' davvero.
 			                                    // Lo stile e' quello di help/help.css: se l'html non
 			                                    // contiene gia' un .paper viene incapsulato in uno.
+			params: [                           // opzionale: due file di cursori sotto agli editor
+				{ name: 'p1', label: 'p1', min: 0, max: 1, step: .01, default: .5, ticks: [0, .25, .5, .75, 1] },
+				// … il documento porta i valori in doc.params { p1: .5, … }; l'azione
+				// paramChange(doc) scatta a ogni movimento, senza uscire dal Try in prova
+			],
 			presets: {                          // due categorie, distinte nella lista
 				libraryUrl: 'effect-presets.json',   // letta via fetch, sola lettura
 				library: [ … ],                      // in alternativa/aggiunta, gia' pronti
@@ -38,6 +43,9 @@
 						? { ok: false, message: err.text, script: 'process', line: err.line }
 						: { ok: true };
 				},
+				commit: async doc => { … },          // l'utente ha detto OK: il codice provato e' quello buono
+				revert: async () => { await applyEffect(previousScripts); },  // Not OK / errore: torna al codice di prima
+				paramChange: doc => sendToWorklet(doc.params),   // un cursore mosso: chiamata dal vivo
 				save:   async doc => { localStorage.setItem('fx:' + doc.name, JSON.stringify(doc)); },
 				saveAs: async (doc, newName) => { localStorage.setItem('fx:' + newName, JSON.stringify(doc)); },
 				close:  async (doc, info) => info.dirty ? { ok: false, message: 'salva prima di uscire' } : { ok: true }
@@ -46,6 +54,14 @@
 
 	openEditor() ritorna una promise che si risolve alla chiusura, con il documento
 	finale se e' stato salvato almeno una volta, altrimenti con null.
+
+	Try transazionale: se e' iniettata anche l'azione revert, un Try riuscito non e'
+	definitivo - la barra nasconde Save / Save as / Close e mostra OK / Not OK, e il
+	codice gira "in prova". OK conferma (chiama commit, se c'e'); Not OK - come pure un
+	errore del Try o un guasto a runtime segnalato via codeEditor.showError() - chiama
+	revert, che deve rimettere in onda il codice precedente rifacendo girare init e
+	onChange. Il testo nell'editor non viene mai toccato da OK / Not OK. Senza azione
+	revert il Try resta immediato, come prima.
 
 	Preset di libreria e preset dell'utente compaiono in due gruppi distinti nella
 	lista. Il documento porta con se' la provenienza (kind): se viene da un preset di
@@ -79,6 +95,7 @@ let codeEditor = (function () {
 	let cleanSnapshot = '';
 	let savedAny = false;
 	let busy = false;
+	let confirming = false;		// true fra un Try riuscito e la scelta OK / Not OK
 	let closeResolve = null;
 	let monacoPromise = null;
 	let statusTimer = 0;
@@ -103,6 +120,7 @@ let codeEditor = (function () {
 		activeScript = opts.activeScript;
 		savedAny = false;
 		busy = false;
+		confirming = false;
 		helpHtml = '';
 		presets = { library: [], user: [] };
 		docKind = opts.document.kind;
@@ -158,8 +176,12 @@ let codeEditor = (function () {
 		if (!$overlay)
 			return;
 		const res = _normalizeResult(result);
-		if (!res.ok)
-			_showError(res, what || 'Run');
+		if (res.ok)
+			return;
+		_showError(res, what || 'Run');
+		// un guasto a runtime durante la prova vale come Not OK
+		if (confirming)
+			_revertRunning();
 	}
 
 	// ------------------------------------------------------------ opzioni
@@ -168,6 +190,7 @@ let codeEditor = (function () {
 		o = o || {};
 		const doc = o.document || {};
 		const scripts = doc.scripts || {};
+		const params = _normalizeParams(o.params);
 		return {
 			title: o.title || 'Code editor',
 			document: {
@@ -178,8 +201,10 @@ let codeEditor = (function () {
 					init: scripts.init || '',
 					onChange: scripts.onChange || '',
 					process: scripts.process || ''
-				}
+				},
+				params: _docParams(doc.params, params)
 			},
+			params: params,
 			presets: o.presets || null,
 			help: o.help || null,
 			actions: o.actions || {},
@@ -190,6 +215,8 @@ let codeEditor = (function () {
 				user: 'user',
 				help: 'Help',
 				try: 'Try',
+				ok: 'OK',
+				notOk: 'Not OK',
 				save: 'Save',
 				saveAs: 'Save as…',
 				close: 'Close'
@@ -221,6 +248,9 @@ let codeEditor = (function () {
 			$('<div class="ce-pane-body"></div>').appendTo(pane);
 			paneHeader.on('click', () => _setActive(script));
 		}
+
+		if (opts.params.length)
+			_buildParams(modal);
 
 		const output = $('<div class="ce-output ce-hidden"></div>').appendTo(modal);
 		const outputHeader = $('<div class="ce-output-header"></div>').appendTo(output);
@@ -256,6 +286,11 @@ let codeEditor = (function () {
 			$('<button class="ce-help-button ce-hidden"></button>').text(opts.labels.help).attr('title', 'F1').appendTo(right);
 		if (actions['try'])
 			$('<button class="ce-try"></button>').text(opts.labels.try).attr('title', 'Ctrl+Enter').appendTo(right);
+		// conferma del Try: compaiono al posto di Save / Save as / Close quando c'e' un'azione revert
+		if (actions['try'] && actions.revert) {
+			$('<button class="ce-ok ce-hidden"></button>').text(opts.labels.ok).appendTo(right);
+			$('<button class="ce-notok ce-hidden"></button>').text(opts.labels.notOk).attr('title', 'Esc').appendTo(right);
+		}
 		if (actions.save)
 			$('<button class="ce-save"></button>').text(opts.labels.save).attr('title', 'Ctrl+S').appendTo(right);
 		if (actions.saveAs)
@@ -264,6 +299,8 @@ let codeEditor = (function () {
 
 		$('.ce-help-button', $overlay).on('click', _toggleHelp);
 		$('.ce-try', $overlay).on('click', _doTry);
+		$('.ce-ok', $overlay).on('click', _doOk);
+		$('.ce-notok', $overlay).on('click', _doNotOk);
 		$('.ce-save', $overlay).on('click', _doSave);
 		$('.ce-saveas', $overlay).on('click', _doSaveAs);
 		$('.ce-close', $overlay).on('click', _requestClose);
@@ -317,6 +354,8 @@ let codeEditor = (function () {
 			evt.stopPropagation();
 			if (_isHelpOpen())			// esc chiude prima l'help, poi la modale
 				_hideHelp();
+			else if (confirming)		// in attesa di conferma esc vale come Not OK
+				_doNotOk();
 			else
 				_requestClose();
 			return;
@@ -336,6 +375,8 @@ let codeEditor = (function () {
 		if (key == 's' && (evt.ctrlKey || evt.metaKey)) {
 			evt.preventDefault();
 			evt.stopPropagation();
+			if (confirming)			// prima decidi OK / Not OK
+				return;
 			if (_canSave())
 				_doSave();
 			else
@@ -383,6 +424,12 @@ let codeEditor = (function () {
 			const element = $(`.ce-pane[data-script="${script}"] .ce-pane-body`, $overlay)[0];
 			editors[script] = _createEditor(element);
 			editors[script].onChange(_updateDirty);
+			// cliccare (o entrare col tab) dentro un editor lo rende attivo,
+			// non solo il click sull'intestazione del pannello
+			editors[script].onFocus(() => {
+				if (activeScript != script)
+					_setActive(script);
+			});
 		}
 	}
 
@@ -405,6 +452,7 @@ let codeEditor = (function () {
 				focus: () => ed.focus(),
 				dispose: () => ed.dispose(),
 				onChange: cb => ed.onDidChangeModelContent(cb),
+				onFocus: cb => ed.onDidFocusEditorText(cb),
 				clearMarkers: () => monaco.editor.setModelMarkers(ed.getModel(), MARKER_OWNER, []),
 				markError: (line, column, message) => {
 					monaco.editor.setModelMarkers(ed.getModel(), MARKER_OWNER, [{
@@ -433,6 +481,7 @@ let codeEditor = (function () {
 			focus: () => ta.focus(),
 			dispose: () => { },
 			onChange: cb => ta.addEventListener('input', cb),
+			onFocus: cb => ta.addEventListener('focus', cb),
 			clearMarkers: () => { },
 			markError: () => { }
 		};
@@ -448,7 +497,8 @@ let codeEditor = (function () {
 				init: doc.scripts.init,
 				onChange: doc.scripts.onChange,
 				process: doc.scripts.process
-			}
+			},
+			params: Object.assign({}, doc.params)
 		};
 	}
 
@@ -460,7 +510,8 @@ let codeEditor = (function () {
 			name: $('.ce-name', $overlay).val(),
 			description: $('.ce-desc', $overlay).val(),
 			kind: docKind,
-			scripts: scripts
+			scripts: scripts,
+			params: _currentParams()
 		};
 	}
 
@@ -472,12 +523,116 @@ let codeEditor = (function () {
 			if (editors[script])
 				editors[script].setValue(doc.scripts[script] || '');
 		}
+		_setParamValues(doc.params);
 		_clearMarkers();
 		_updateHints();
 	}
 
 	function _normalizeKind(kind, fallback) {
 		return KINDS.indexOf(kind) >= 0 ? kind : fallback;
+	}
+
+	// --- banca di cursori numerici opzionale --------------------------------
+
+	/*
+		opts.params: array di { name, label, min, max, step, default, ticks[] }.
+		Se assente o vuoto la modale non mostra la sezione dei cursori.
+	*/
+	function _normalizeParams(list) {
+		if (!Array.isArray(list))
+			return [];
+		return list
+			.filter(p => p && p.name)
+			.map(p => ({
+				name: String(p.name),
+				label: p.label || String(p.name),
+				min: isFinite(p.min) ? p.min - 0 : 0,
+				max: isFinite(p.max) ? p.max - 0 : 1,
+				step: isFinite(p.step) ? p.step - 0 : 0.01,
+				def: isFinite(p.default) ? p.default - 0 : 0.5,
+				ticks: Array.isArray(p.ticks) ? p.ticks : []
+			}));
+	}
+
+	// i valori dei cursori tenuti nel documento, completati coi default per
+	// quelli che il documento (un preset vecchio, per esempio) non porta
+	function _docParams(values, specs) {
+		const out = {};
+		for (let s of specs) {
+			const v = values ? Number(values[s.name]) : NaN;
+			out[s.name] = isFinite(v) ? Math.min(s.max, Math.max(s.min, v)) : s.def;
+		}
+		return out;
+	}
+
+	function _fmtParam(v) {
+		return Number(v).toFixed(2);
+	}
+
+	function _currentParams() {
+		const out = {};
+		for (let spec of opts.params) {
+			const el = $(`.ce-param[data-param="${spec.name}"] .ce-param-slider`, $overlay)[0];
+			out[spec.name] = el ? Number(el.value) : spec.def;
+		}
+		return out;
+	}
+
+	function _setParamValues(values) {
+		for (let spec of opts.params) {
+			const v = values && isFinite(Number(values[spec.name])) ? Number(values[spec.name]) : spec.def;
+			const row = $(`.ce-param[data-param="${spec.name}"]`, $overlay);
+			$('.ce-param-slider', row).val(v);
+			$('.ce-param-value', row).text(_fmtParam(v));
+		}
+	}
+
+	// movimento di un cursore: aggiorna il numero, il pallino dirty e avvisa il
+	// chiamante. Non tocca la modalita' conferma: i cursori si girano dal vivo.
+	function _onParamInput(name) {
+		const row = $(`.ce-param[data-param="${name}"]`, $overlay);
+		$('.ce-param-value', row).text(_fmtParam($('.ce-param-slider', row).val()));
+		$('.ce-dirty', $overlay).toggleClass('ce-hidden', !_isDirty());
+		if (opts.actions.paramChange)
+			opts.actions.paramChange(_currentDoc());
+	}
+
+	// due file di cursori sotto agli editor: label, cursore, valore corrente.
+	// Le tacche sono disegnate a mano dietro al cursore (background di
+	// .ce-param-ticks) cosi' si vedono uguali su ogni browser.
+	function _buildParams(modal) {
+		const box = $('<div class="ce-params"></div>').appendTo(modal);
+
+		for (let spec of opts.params) {
+			const row = $('<div class="ce-param"></div>').attr('data-param', spec.name).appendTo(box);
+			$('<label class="ce-param-label"></label>').text(spec.label).appendTo(row);
+
+			const track = $('<div class="ce-param-track"></div>').appendTo(row);
+			const bg = _tickBackground(spec);
+			if (bg)
+				$('<div class="ce-param-ticks"></div>').css('background', bg).appendTo(track);
+
+			$('<input type="range" class="ce-param-slider" spellcheck="false">')
+				.attr({ min: spec.min, max: spec.max, step: spec.step })
+				.appendTo(track)
+				.on('input', () => _onParamInput(spec.name));
+
+			$('<span class="ce-param-value"></span>').appendTo(row);
+		}
+	}
+
+	// una riga verticale di 1px per ogni tick, posizionata sulla frazione
+	// min..max a cui corrisponde
+	function _tickBackground(spec) {
+		if (!spec.ticks.length)
+			return '';
+		const span = (spec.max - spec.min) || 1;
+		return spec.ticks
+			.map(t => {
+				const pct = Math.min(100, Math.max(0, ((t - spec.min) / span) * 100));
+				return `linear-gradient(#90a4ae, #90a4ae) ${pct}% 0 / 1px 100% no-repeat`;
+			})
+			.join(', ');
 	}
 
 	/*
@@ -514,6 +669,10 @@ let codeEditor = (function () {
 	function _updateDirty() {
 		$('.ce-dirty', $overlay).toggleClass('ce-hidden', !_isDirty());
 		_updateHints();
+		// se il testo cambia mentre si aspetta OK / Not OK, il codice in prova non
+		// corrisponde piu': si torna alla barra normale e si ritenta
+		if (confirming)
+			_exitConfirmMode();
 	}
 
 	// il numero di righe accanto al titolo dice cosa c'e' nei pannelli richiusi
@@ -564,7 +723,8 @@ let codeEditor = (function () {
 				name: p.name || '',
 				description: p.description || '',
 				kind: _normalizeKind(p.kind, kind),
-				scripts: p.scripts
+				scripts: p.scripts,
+				params: p.params || null
 			}));
 	}
 
@@ -670,7 +830,8 @@ let codeEditor = (function () {
 				init: scripts.init || '',
 				onChange: scripts.onChange || '',
 				process: scripts.process || ''
-			}
+			},
+			params: preset.params || {}
 		});
 		$('.ce-preset-desc', $overlay).text(preset.description || '');
 		_hideOutput();
@@ -726,13 +887,76 @@ let codeEditor = (function () {
 
 	// ------------------------------------------------------------- azioni
 
+	/*
+		Il Try, quando il chiamante fornisce anche un'azione revert, e' transazionale:
+		se va a buon fine la barra passa a OK / Not OK e il codice gira "in prova"
+		finche' l'utente non lo conferma. OK chiama commit (se c'e'); Not OK - e ogni
+		errore, sia del Try stesso sia a runtime - chiama revert, che deve rimettere in
+		onda il codice precedente rifacendo girare init e onChange.
+	*/
+	function _confirmable() {
+		return !!(opts.actions['try'] && opts.actions.revert);
+	}
+
+	function _enterConfirmMode() {
+		confirming = true;
+		$('.ce-save, .ce-saveas, .ce-close', $overlay).addClass('ce-hidden');
+		$('.ce-ok, .ce-notok', $overlay).removeClass('ce-hidden');
+		$('.ce-preset-select', $overlay).prop('disabled', true);
+		$('.ce-notok', $overlay).trigger('focus');
+	}
+
+	function _exitConfirmMode() {
+		confirming = false;
+		$('.ce-ok, .ce-notok', $overlay).addClass('ce-hidden');
+		$('.ce-save, .ce-saveas, .ce-close', $overlay).removeClass('ce-hidden');
+		$('.ce-preset-select', $overlay).prop('disabled', false);
+		_updateSaveEnabled();
+		if (editors[activeScript])
+			editors[activeScript].focus();
+	}
+
 	async function _doTry() {
 		const action = opts.actions['try'];
 		if (!action || busy)
 			return;
 		_clearMarkers();
 		_hideOutput();
-		await _runAction(action, [_currentDoc()], opts.labels.try);
+		const res = await _runAction(action, [_currentDoc()], opts.labels.try);
+		if (!$overlay || !_confirmable())
+			return;
+		if (res.ok)
+			_enterConfirmMode();
+		else
+			// un errore nel Try vale come Not OK: ripristina il codice precedente
+			await _revertRunning();
+	}
+
+	async function _doOk() {
+		if (busy || !confirming)
+			return;
+		if (opts.actions.commit)
+			await _runAction(opts.actions.commit, [_currentDoc()], opts.labels.ok, true);
+		if (!$overlay)
+			return;
+		_exitConfirmMode();
+		_flashStatus(`${opts.labels.try} ${opts.labels.ok}`);
+	}
+
+	async function _doNotOk() {
+		if (busy || !confirming)
+			return;
+		_clearMarkers();
+		_hideOutput();
+		await _revertRunning();
+	}
+
+	// chiama l'azione revert e, comunque sia andata, esce dalla modalita' conferma
+	async function _revertRunning() {
+		if (opts.actions.revert)
+			await _runAction(opts.actions.revert, [], opts.labels.notOk, true);
+		if ($overlay && confirming)
+			_exitConfirmMode();
 	}
 
 	// il commento e' sempre rivedibile un attimo prima di salvare
@@ -747,7 +971,7 @@ let codeEditor = (function () {
 
 	async function _doSave() {
 		const action = opts.actions.save;
-		if (!action || busy || !_canSave())
+		if (!action || busy || confirming || !_canSave())
 			return;
 		if (!String($('.ce-name', $overlay).val()).trim()) {
 			await _doSaveAs();
@@ -773,7 +997,7 @@ let codeEditor = (function () {
 
 	async function _doSaveAs() {
 		const action = opts.actions.saveAs || opts.actions.save;
-		if (!action || busy)
+		if (!action || busy || confirming)
 			return;
 
 		const answer = await _askInline({
@@ -808,7 +1032,7 @@ let codeEditor = (function () {
 	}
 
 	async function _requestClose() {
-		if (busy)
+		if (busy || confirming)		// prima decidi OK / Not OK
 			return;
 
 		const action = opts.actions.close;
