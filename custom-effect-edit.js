@@ -111,6 +111,7 @@ let customEffectEdit = (function () {
 				paramChange: _doParamChange,
 				save: _doSave,
 				saveAs: _doSaveAs,
+				close: _doClose
 			}
 		});
 	}
@@ -284,6 +285,15 @@ let customEffectEdit = (function () {
 		return _store(newName, doc);
 	}
 
+	// Close non chiede mai conferma: il documento (provato o no, salvato o no)
+	// resta comunque ricordato per la sessione - solo in CURRENT_KEY, non fra i
+	// preset di libreria ne' fra quelli utente - cosi' riaprendo si ritrova
+	// esattamente il testo lasciato, e si decide poi se e dove salvarlo.
+	function _doClose(doc) {
+		_saveCurrent(doc);
+		return { ok: true };
+	}
+
 	// ------------------------------------------------------- persistenza
 
 	function _readStore() {
@@ -389,6 +399,7 @@ let customEffectEdit = (function () {
 				<tr><td><code>p1</code> … <code>p8</code></td><td>gli otto cursori sotto agli editor, da 0 a 1, salvati con l'effetto</td></tr>
 				<tr><td><code>ux</code>, <code>uy</code></td><td>dove punta l'utente nella drag area, da 0 a 1 — un loro cambiamento rilancia <b>onChange</b></td></tr>
 				<tr><td><code>cx</code>, <code>cy</code></td><td>la posizione corrente col <i>motion</i> applicato, da 0 a 1 — cambia di continuo ma <b>non</b> rilancia onChange, leggila in <b>process</b></td></tr>
+				<tr><td><code>hzToKey(hz)</code>, <code>keyToHz(key)</code></td><td>conversione Hz &lt;-&gt; numero di nota MIDI (69 = A4 = 440 Hz), es. <code>hzToKey(440) === 69</code></td></tr>
 			</tbody>
 		</table>
 

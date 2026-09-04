@@ -23,13 +23,19 @@
 		cx, cy   posizione corrente col motion applicato (posx/posy). NON fanno onChange
 */
 
+// utilita' offerte agli scriptlet: conversione Hz <-> numero di nota MIDI
+// (69 = A4 = 440 Hz), es. hzToKey(440) === 69
+const hzToKey = hz => 69 + 12 * Math.log2(hz / 440);
+const keyToHz = key => 440 * Math.pow(2, (key - 69) / 12);
+
 const cfg = {
 	sampleRate: 0,
 	pan: .5,
 	p1: .5, p2: .5, p3: .5, p4: .5,
 	p5: .5, p6: .5, p7: .5, p8: .5,
 	ux: .5, uy: .5,
-	cx: .5, cy: .5
+	cx: .5, cy: .5,
+	hzToKey, keyToHz
 };
 const mem = {};
 

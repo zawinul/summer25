@@ -127,8 +127,8 @@ const urlParams = getUrlParams();
 
 
 
-		$par("merge-mode,merge-mix,contourResolution,customValue1,customValue2").on('change', onMergeModeChange);
-		$par("merge-mix,contourResolution,customValue1,customValue2").on('input', onMergeModeChange);
+		$par("merge-mode,merge-mix,contourResolution").on('change', onMergeModeChange);
+		$par("merge-mix,contourResolution").on('input', onMergeModeChange);
 
 		loadPresetDiv = $('#modal-load-preset').detach();
 		$('#save-preset').on('click', function (evt) {
@@ -489,6 +489,9 @@ const urlParams = getUrlParams();
 			log('worker has been created');
 			workerCreated.resolve();
 		}
+		if (d.type == 'custom-merge-result' || d.type == 'custom-merge-error') {
+			customEdit.onWorkletMessage(d);
+		}
 		if (d.type == 'osc-in-status') {
 			oscInStatus = d.data;
 		}
@@ -821,17 +824,13 @@ const urlParams = getUrlParams();
 		$('body').attr('merge-mode', mergeMode);
 		let mergeMix = $par("merge-mix").val();
 		let contourResolution = $par("contourResolution").val();
-		let customValue1 = $par("customValue1").val();
-		let customValue2 = $par("customValue2").val();
 		vocoderWorker.postMessage({
 			type: 'set-status', data: {
-				mergeMode, mergeMix, contourResolution,
-				customValue1, customValue2
+				mergeMode, mergeMix, contourResolution
 			}
 		});
 
 		$('.control-group.res-group').toggleClass('hidden', mergeMode != 'xcy' && mergeMode != 'cxy');
-		$('.control-group.custom-group').toggleClass('hidden', mergeMode != 'custom');
 	}
 
 	function loadFile(acceptedExtensions = null) {

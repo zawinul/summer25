@@ -1,61 +1,128 @@
 /*
-	custom-merge.js - compilazione ed esecuzione degli scriptlet di merge custom
+	custom-merge.js - compilazione ed esecuzione degli scriptlet del merge custom
 	dentro il worker vocoder.
 
-	Contratto della funzione "process" (nuovo):
+	Fa per il worker quello che custom-effect.js fa per il worklet: gli script
+	utente vengono compilati con new Function, senza sandbox. E' voluto.
 
-		Vede come variabili locali le chiavi di cfg, fra cui:
+	I tre scriptlet vedono le chiavi di cfg come variabili locali e l'oggetto mem
+	come memoria persistente fra una chiamata e l'altra:
+
+		init      una volta sola, quando gli script vengono applicati
+		onChange  a ogni variazione di mix / p1..p8
+		process   per ogni frame di analisi
+
+	Contratto di process:
+		in scope, oltre a mem:
 			nbands       numero di bande (= fftSize / 2)
 			sampleRate   frequenza di campionamento
 			sx, sy       array di nbands oggetti { f, a }, indice = banda:
-			             f = frequenza reale della banda (centro + deviazione di fase),
-			             a = magnitude. Sono riusati fra un frame e l'altro: leggerli,
-			             non conservarne i riferimenti.
+			             f = frequenza reale della banda (centro + deviazione di
+			             fase), a = magnitude. Riusati fra i frame: leggerli, non
+			             conservarne i riferimenti.
 			mix          crossfade X/Y (0..1), alias merge
-			slider1/2    i due slider custom (customValue1/2)
+			p1..p8       gli otto parametri utente della modale (0..1, salvati col preset)
 			mousex/mousey, t, count
 			randomizer   factory di rumore pseudo-casuale deterministico
-		e l'oggetto mem come memoria persistente fra le chiamate.
-
-		DEVE restituire un unico array di oggetti { f, a }, senza vincoli sulla
+			contour      inviluppo delle ampiezze di uno spettro (v. sotto)
+			clamp, lerp  utilita'
+			hzToKey, keyToHz  conversione Hz <-> numero di nota MIDI
+		DEVE ritornare un unico array di oggetti { f, a }, senza vincoli sulla
 		lunghezza. In ricostruzione ogni { f, a } viene ributtato nella banda piu'
 		vicina: le ampiezze della stessa banda si sommano, la frequenza della banda
 		e' la media delle frequenze pesata per l'ampiezza gia' accumulata.
 
-	Gli script utente sono compilati con new Function, senza sandbox. E' voluto.
+	A differenza di custom-effect, process gira una volta per frame (non per
+	campione), quindi non serve la factory: la destrutturazione si paga una volta
+	per frame ed e' trascurabile.
 */
 
 let customMerge = (function () {
 
-	let initFunction = function (_, mem) { };
-	let procFunction = function (_, mem) {
-		let { sx, sy, mix, nbands } = _;
-		let out = [];
-		for (let i = 0; i < nbands; i++) {
-			out.push({ f: sx[i].f, a: sx[i].a * (1 - mix) });
-			out.push({ f: sy[i].f, a: sy[i].a * mix });
+	function log() {
+		let pars = ['cust-merge'];
+		for (let i = 0; i < arguments.length; i++)
+			pars.push(arguments[i]);
+		console.log(...pars);
+	}
+
+	// utilita' offerte agli scriptlet (oltre a mem e randomizer)
+	const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
+	const lerp = (a, b, t) => a + (b - a) * t;
+	// conversione Hz <-> numero di nota MIDI (69 = A4 = 440 Hz), es. hzToKey(440) === 69
+	const hzToKey = hz => 69 + 12 * Math.log2(hz / 440);
+	const keyToHz = key => 440 * Math.pow(2, (key - 69) / 12);
+
+	/*
+		Inviluppo delle ampiezze di uno spettro { f, a } (sx o sy), campionato in
+		chiave (MIDI) da calcolaProfiloChiave (contour-key.js), non per banda:
+		resolution va da 0 (poche mosse ampie) a 1 (un punto per banda circa),
+		ma i punti sono equispaziati in semitoni, non in Hz - vedi il commento in
+		testa a contour-key.js. Ritorna non l'inviluppo in se', ma una funzione
+		frequenza -> ampiezza che lo interroga interpolando fra i due punti-chiave
+		piu' vicini a quella frequenza - utile per riprodurre "X * contour(Y)" e
+		affini valutando il profilo di uno spettro alle frequenze dell'altro.
+	*/
+	// range di chiavi campionate: fisso per sampleRate, non dipende dal
+	// contenuto dello spettro (altrimenti il grid dei punti "traballerebbe"
+	// da un frame all'altro)
+	let keyRangeSampleRate = -1, keyMinCache = 0, keyMaxCache = 0;
+	function contour(spectrum, resolution) {
+		if (cfg.sampleRate !== keyRangeSampleRate) {
+			keyRangeSampleRate = cfg.sampleRate;
+			keyMinCache = hzToKey(20);
+			keyMaxCache = hzToKey(cfg.sampleRate / 2);
 		}
-		return out;
-	};
-	let cfg = {
+		const { keyMin, keySpacing, amps } =
+			calcolaProfiloChiave(spectrum, resolution, keyMinCache, keyMaxCache, hzToKey);
+		const nPoints = amps.length;
+		return f => {
+			const idx = clamp((hzToKey(f > 0 ? f : 1e-6) - keyMin) / keySpacing, 0, nPoints - 1);
+			const i0 = Math.floor(idx);
+			const i1 = Math.min(i0 + 1, nPoints - 1);
+			return lerp(amps[i0], amps[i1], idx - i0);
+		};
+	}
+
+	const cfg = {
 		global: {},
 		t0: Date.now(),
 		count: 0,
 		t: 0,
+		nbands: 0,
+		sampleRate: 0,
+		fftSize: 0,
+		overlap: 0,
 		mix: .5,
 		merge: .5,
-		s1: .5,
-		s2: .5,
-		slider1: 0,
-		slider2: 0,
-		mousex: 0,
-		mousey: 0
+		p1: .5, p2: .5, p3: .5, p4: .5,
+		p5: .5, p6: .5, p7: .5, p8: .5,
+		mousex: .5,
+		mousey: .5,
+		sx: [],
+		sy: [],
+		randomizer: null,
+		contour,
+		clamp,
+		lerp,
+		hzToKey,
+		keyToHz
 	};
 	const mem = {};
+
+	let initFunction = null;
+	let changeFunction = null;
+	let procFunction = _defaultProc;
+	let ready = false;			// true quando gli scriptlet utente sono compilati e collaudati
+
+	// una riga di preambolo iniettata prima dello script utente (la destrutturazione)
+	const PREAMBLE = 1;
 
 	// accumulatori per la ricostruzione dello spettro (riusati ad ogni frame)
 	let accF = null;
 	let accA = null;
+	// ultimo valore del mix, per far scattare onChange solo quando cambia
+	let lastMix = NaN;
 
 	function randomizer(seed) {
 		seed = seed || Math.random() * 1000;
@@ -83,6 +150,17 @@ let customMerge = (function () {
 		return x=>seedRandom(seed + x);
 	}
 
+	// merge di default (nessuno scriptlet utente): semplice crossfade X/Y
+	function _defaultProc(_, _mem) {
+		const { sx, sy, mix, nbands } = _;
+		const out = [];
+		for (let i = 0; i < nbands; i++) {
+			out.push({ f: sx[i].f, a: sx[i].a * (1 - mix) });
+			out.push({ f: sy[i].f, a: sy[i].a * mix });
+		}
+		return out;
+	}
+
 	function init(_fftSize, _overlap, _sampleRate) {
 		cfg.fftSize = _fftSize;
 		cfg.overlap = _overlap;
@@ -101,60 +179,122 @@ let customMerge = (function () {
 		accA = new Float32Array(cfg.nbands + 1);
 	}
 
-	function setup(initScript, procScript) {
+	function isReady() {
+		return ready;
+	}
+
+	/*
+		Torna al merge di default: nessuno scriptlet utente in onda.
+	*/
+	function reset() {
+		ready = false;
+		initFunction = changeFunction = null;
+		procFunction = _defaultProc;
+		for (let k in mem)
+			delete mem[k];
+		lastMix = NaN;
+	}
+
+	/*
+		Compila e collauda i tre scriptlet. Non tocca il merge attivo finche' tutto
+		non e' andato a buon fine, cosi' un errore non lascia mai il merge a meta'.
+		Ritorna { ok: true } oppure { ok: false, script, line, column, message }.
+	*/
+	function setup(scripts) {
+		scripts = scripts || {};
+		const vars = Object.keys(cfg).join(', ');
+		let stage = 'init';
+
 		try {
-			log('Custom merge setup', initScript, procScript);
-			const vars = Object.keys(cfg).join(', ');
-			const initText = `
-                let { ${vars} } = _;
-                _=null;
-                ${initScript};`;
+			const initText = `let { ${vars} } = _;\n` + (scripts.init || '');
+			const _init = new Function('_', 'mem', initText);
 
-			const _initFunction = new Function('_', 'mem', initText);
-			_initFunction(cfg, mem);
+			stage = 'onChange';
+			const changeText = `let { ${vars} } = _;\n` + (scripts.onChange || '');
+			const _change = new Function('_', 'mem', changeText);
 
-			const procText = `
-                let { ${vars} } = _;
-                _=null;
+			stage = 'process';
+			const procText = `let { ${vars} } = _;\n` + (scripts.process || '') + '\n';
+			const _proc = new Function('_', 'mem', procText);
 
-                ${procScript}\n`;
+			// collaudo a freddo: una passata di ognuno prima di mandare in onda
+			for (let k in mem)
+				delete mem[k];
 
-			const _procFunction = new Function('_', 'mem', procText);
+			stage = 'init';
+			_init(cfg, mem);
 
-			const probe = _procFunction(cfg, mem);
+			stage = 'onChange';
+			_change(cfg, mem);
+
+			stage = 'process';
+			const probe = _proc(cfg, mem);
 			if (!Array.isArray(probe))
-				throw new Error('lo script process deve restituire un array di { f, a }');
+				throw new Error('lo scriptlet process deve ritornare un array di { f, a }');
 
-			// tutto ok, salvo gli script originali (per debug o reset)
-			initFunction = _initFunction;
-			procFunction = _procFunction;
+			initFunction = _init;
+			changeFunction = _change;
+			procFunction = _proc;
+			ready = true;
+			// forza un onChange col primo frame vero, coi valori live dei parametri
+			lastMix = NaN;
+			return { ok: true };
 		}
 		catch (e) {
-			log('Errore in custom merge setup:', e);
+			ready = false;
+			return _errorResult(e, stage);
 		}
-	};
+	}
 
-	function doIt(frame1, frame2, outFrame, mousex, mousey, merge, slider1, slider2) {
+	/*
+		Aggiorna p1..p8 (i cursori della modale) e rilancia subito onChange: sono
+		un gesto dell'utente nell'editor, non un valore che passa da doIt ad ogni
+		frame come merge. Non tocca il merge attivo se lo scriptlet non e' pronto:
+		i valori restano comunque in cfg, pronti per il prossimo setup().
+	*/
+	function setParams(value) {
+		Object.assign(cfg, value);
+		if (!ready)
+			return { ok: true };
+
+		try {
+			changeFunction(cfg, mem);
+			return { ok: true };
+		}
+		catch (e) {
+			ready = false;
+			return _errorResult(e, 'onChange');
+		}
+	}
+
+	function doIt(frame1, frame2, outFrame, mousex, mousey, merge) {
 		const nbands = cfg.nbands;
 		const { sx, sy } = cfg;
 
 		for (let i = 0; i < nbands; i++) {
-			const dev1 = frame1.phaseDeviation[i];
-			const dev2 = frame2.phaseDeviation[i];
-			sx[i].f = calcolaFrequenzaDaDifferenzaFase(i, faseAttesa[i] + dev1);
-			sy[i].f = calcolaFrequenzaDaDifferenzaFase(i, faseAttesa[i] + dev2);
+			sx[i].f = calcolaFrequenzaDaDifferenzaFase(i, faseAttesa[i] + frame1.phaseDeviation[i]);
+			sy[i].f = calcolaFrequenzaDaDifferenzaFase(i, faseAttesa[i] + frame2.phaseDeviation[i]);
 			sx[i].a = frame1.magnitudes[i];
 			sy[i].a = frame2.magnitudes[i];
 		}
 
 		cfg.t = Date.now() - cfg.t0;
 		cfg.count++;
+		cfg.mousex = mousex;
+		cfg.mousey = mousey;
 		cfg.mix = cfg.merge = merge;
-		cfg.s1 = slider1;
-		cfg.s2 = slider2;
-		Object.assign(cfg, { mousex, mousey, slider1, slider2 });
 
-		const out = procFunction(cfg, mem);
+		// onChange scatta solo quando cambia il mix, non la posizione (p1..p8
+		// arrivano invece via setParams, un gesto esplicito nella modale).
+		// Se esplode, l'eccezione propaga: vocoder.js la cattura e fa reset().
+		if (ready && merge !== lastMix) {
+			lastMix = merge;
+			changeFunction(cfg, mem);
+		}
+
+		// finche' gli scriptlet utente non sono collaudati (o dopo un errore) si
+		// usa il crossfade di default, non l'ultima procFunction rimasta appesa
+		const out = (ready ? procFunction : _defaultProc)(cfg, mem);
 
 		outFrame.magnitudes.fill(0);
 		outFrame.phaseDeviation.fill(0);
@@ -185,7 +325,30 @@ let customMerge = (function () {
 		}
 	}
 
+	/*
+		Traduce un'eccezione nella forma { ok:false, script, line, column, message }
+		che il code editor sa mostrare, riscalando la riga del preambolo iniettato.
+	*/
+	function _errorResult(e, script) {
+		let line = 0;
+		let column = 0;
+
+		const m = /<anonymous>:(\d+):(\d+)/.exec(e.stack || '');
+		if (m && m[1] - PREAMBLE > 0) {
+			line = m[1] - PREAMBLE;
+			column = m[2] - 0;
+		}
+
+		let message = `${e.name || 'Error'}: ${e.message}\n\nscriptlet: ${script}`;
+		if (line)
+			message += `\nline ${line}, column ${column}`;
+		if (e.stack)
+			message += `\n\n${e.stack}`;
+
+		return { ok: false, script, line, column, message };
+	}
+
 	return {
-		init, setup, doIt
+		init, setup, doIt, setParams, reset, isReady
 	}
 })();

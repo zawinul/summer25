@@ -3,6 +3,7 @@ console.log('Vocoder Worker avviato');
 importScripts("fft.js");
 importScripts("common.js");
 importScripts("contour.js");
+importScripts("contour-key.js");
 importScripts("custom-merge.js");
 
 let requested = false;
@@ -48,11 +49,9 @@ let inparams = {
 	lfowave: LFOWAVE_SINE,
 	lfodeltaph: 0,
 
-	// contourBands:120, 
+	// contourBands:120,
 	// contourSmooth: 5,
 	contourResolution: .5,
-	customValue1: 0,
-	customValue2: 0,
 
 	scale: 1,
 	steps: 0,
@@ -366,10 +365,22 @@ function mergeFrame(frame1, frame2) {
 
 	const mix = inparams.mergeMix;
 	if (mode=='custom') {
-		let mousex=0, mousey=0, slider1=0, slider2=0;
-		customMerge.doIt(frame1, frame2, mergeFrameSpace, cx, cy, mix, inparams.customValue1, inparams.customValue2);
-
-
+		// il try avvolge l'intero frame: se lo scriptlet utente esplode si perde
+		// un frame, il merge custom si spegne e si torna al crossfade di default
+		try {
+			customMerge.doIt(frame1, frame2, mergeFrameSpace, cx, cy, mix);
+		}
+		catch (e) {
+			customMerge.reset();
+			self.postMessage({
+				type: 'custom-merge-error',
+				script: 'process',
+				message: `${e.name || 'Error'}: ${e.message}\n\nscriptlet: process\n\n${e.stack || ''}`
+			});
+			mergeFrameSpace.magnitudes.fill(0);
+			mergeFrameSpace.phaseDeviation.fill(0);
+		}
+		drawData = { x: input_m1, y: input_m2, m: mergeFrameSpace.magnitudes }
 		return mergeFrameSpace;
 	}
 	let phmode = PHMODEMIX;
@@ -462,16 +473,6 @@ function mergeFrame(frame1, frame2) {
 			phaseDeviation[i] = dph2;
 	}
 
-	// outparams.m_elapsed = now() - mt0;
-
-	// if (inparams.mergeMode == 'cep') {
-	// 	let out = mixcep(frame1.magnitudes, frame2.magnitudes);
-	// 	for (let i = 0; i < magnitudes.length; i++)
-	// 		magnitudes[i] = out[i];
-	// }
-
-
-
 	return mergeFrameSpace;
 }
 
@@ -554,13 +555,22 @@ self.onmessage = async function (event) {
 		return;
 	}
 
-	if (type=='custom-merge') {
-		try {
-			customMerge.setup(d.initScript, d.processScript);
-		}
-		catch(e) {
-			log('Errore in custom merge setup:', e);
-		}
+	// scriptlet del merge custom: compila, collauda e riferisce l'esito
+	if (type == 'custom-merge') {
+		const res = customMerge.setup(d.scripts);
+		self.postMessage(Object.assign({ type: 'custom-merge-result', id: d.id }, res));
+		return;
+	}
+	if (type == 'custom-merge-off') {
+		customMerge.reset();
+		return;
+	}
+	// p1..p8 mossi nella modale: aggiorna cfg e rilancia subito onChange
+	if (type == 'custom-merge-params') {
+		const res = customMerge.setParams(d.value);
+		if (!res.ok)
+			self.postMessage(Object.assign({ type: 'custom-merge-error' }, res));
+		return;
 	}
 	if (type == 'set-status') {
 		for (var k in d.data) {
