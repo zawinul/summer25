@@ -51,6 +51,8 @@ let customEffectEdit = (function () {
 	let runningName = '';
 	let runningParams = _defaultParams();				// valori dei cursori confermati in onda
 	let effectParams = _defaultParams();					// valori correnti mandati al worklet
+	let lastUx = null;									// ultime ux/uy spinte al worklet
+	let lastUy = null;
 
 	function _defaultParams() {
 		const o = {};
@@ -146,8 +148,12 @@ let customEffectEdit = (function () {
 			return Promise.resolve({ ok: false, message: 'audio non ancora avviato: premi play e riprova' });
 
 		// i parametri prima degli script: onChange, che gira dentro il setup,
-		// deve gia' vedere i valori veri dei cursori
+		// deve gia' vedere i valori veri dei cursori e la posizione corrente
 		sendParams();
+		vocoderOscillatorNode.port.postMessage({
+			type: 'custom-effect-motion',
+			value: { cx: _num(oscOutStatus.posx), cy: _num(oscOutStatus.posy) }
+		});
 
 		return new Promise(resolve => {
 			const id = nextId++;
@@ -163,14 +169,45 @@ let customEffectEdit = (function () {
 	}
 
 	// chiamata a ogni movimento dei controlli che gli scriptlet possono leggere:
-	// il pan dell'app piu' gli 8 parametri utente tenuti in effectParams
+	// il pan dell'app, gli 8 parametri utente (effectParams) e la posizione
+	// utente ux/uy (targetx/targety). Tutto questo fa girare onChange nel worklet.
 	function sendParams() {
 		if (!vocoderOscillatorNode)
 			return;
 		vocoderOscillatorNode.port.postMessage({
 			type: 'custom-effect-params',
-			value: Object.assign({ pan: $parval('pan') }, effectParams)
+			value: Object.assign(
+				{ pan: $parval('pan'), ux: $parval('targetx'), uy: $parval('targety') },
+				effectParams
+			)
 		});
+	}
+
+	// chiamata a ogni frame dal loop del worker (main.js). Spinge verso il worklet
+	// la posizione: ux/uy (dove punta l'utente) dentro custom-effect-params quando
+	// cambiano -> fanno girare onChange; cx/cy (posizione col motion) sul canale
+	// custom-effect-motion -> non lo fanno. Silenziosa se non c'e' un effetto.
+	function sendMotion(outStatus) {
+		if (!vocoderOscillatorNode || (!activeName && !runningScripts))
+			return;
+
+		const ux = $parval('targetx');
+		const uy = $parval('targety');
+		if (ux !== lastUx || uy !== lastUy) {
+			lastUx = ux;
+			lastUy = uy;
+			sendParams();
+		}
+
+		vocoderOscillatorNode.port.postMessage({
+			type: 'custom-effect-motion',
+			value: { cx: _num(outStatus.posx), cy: _num(outStatus.posy) }
+		});
+	}
+
+	function _num(v) {
+		v = Number(v);
+		return isFinite(v) ? v : 0;
 	}
 
 	// un cursore mosso nella modale: aggiorna i valori vivi e li manda al worklet
@@ -350,6 +387,8 @@ let customEffectEdit = (function () {
 				<tr><td><code>sampleRate</code></td><td>campioni al secondo</td></tr>
 				<tr><td><code>pan</code></td><td>il cursore Pan, da 0 a 1</td></tr>
 				<tr><td><code>p1</code> … <code>p8</code></td><td>gli otto cursori sotto agli editor, da 0 a 1, salvati con l'effetto</td></tr>
+				<tr><td><code>ux</code>, <code>uy</code></td><td>dove punta l'utente nella drag area, da 0 a 1 — un loro cambiamento rilancia <b>onChange</b></td></tr>
+				<tr><td><code>cx</code>, <code>cy</code></td><td>la posizione corrente col <i>motion</i> applicato, da 0 a 1 — cambia di continuo ma <b>non</b> rilancia onChange, leggila in <b>process</b></td></tr>
 			</tbody>
 		</table>
 
@@ -388,6 +427,7 @@ let customEffectEdit = (function () {
 		init,
 		open,
 		sendParams,
+		sendMotion,
 		onWorkletMessage
 	};
 })();

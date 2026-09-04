@@ -495,6 +495,8 @@ const urlParams = getUrlParams();
 		if (d.type == 'osc-out-status') {
 			oscOutStatus = d.data;
 			mousepad.showOscStatus(oscOutStatus);
+			// spinge ux/uy e cx/cy verso l'audio effect custom (no-op se non attivo)
+			customEffectEdit.sendMotion(oscOutStatus);
 		}
 		if (d.type == 'new-frame') {
 			vocoderOscillatorNode.port.postMessage({

@@ -97,6 +97,12 @@ class Vocoder extends AudioWorkletProcessor {
 			if (!res.ok)
 				this.port.postMessage(Object.assign({ type: 'custom-effect-error' }, res));
 		}
+		// posizione col motion applicato (cx/cy): non rilancia onChange
+		if (d.type === 'custom-effect-motion') {
+			const res = customEffect.setMotion(d.value);
+			if (!res.ok)
+				this.port.postMessage(Object.assign({ type: 'custom-effect-error' }, res));
+		}
 	}
 
 

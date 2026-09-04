@@ -15,14 +15,21 @@
 
 	process non e' compilata direttamente ma prodotta da una factory: i parametri
 	vengono destrutturati una volta sola nella chiusura, cosi' il ciclo per campione
-	non paga la destrutturazione. La factory viene rieseguita a ogni onChange.
+	non paga la destrutturazione. La factory viene rieseguita a ogni onChange e a
+	ogni aggiornamento di motion (setMotion), cosi' process vede sempre cx/cy freschi.
+
+	Posizione sul pad, tutti 0..1:
+		ux, uy   dove punta l'utente (targetx/targety nel worker). Cambiano -> onChange
+		cx, cy   posizione corrente col motion applicato (posx/posy). NON fanno onChange
 */
 
 const cfg = {
 	sampleRate: 0,
 	pan: .5,
 	p1: .5, p2: .5, p3: .5, p4: .5,
-	p5: .5, p6: .5, p7: .5, p8: .5
+	p5: .5, p6: .5, p7: .5, p8: .5,
+	ux: .5, uy: .5,
+	cx: .5, cy: .5
 };
 const mem = {};
 
@@ -122,6 +129,26 @@ function setParams(value) {
 	}
 }
 
+/*
+	Aggiorna la sola posizione col motion (cx, cy) e rigenera la chiusura di
+	process, senza rilanciare onChange: e' l'uscita continua del motion, non un
+	gesto dell'utente.
+*/
+function setMotion(value) {
+	Object.assign(cfg, value);
+	if (!ready)
+		return { ok: true };
+
+	try {
+		processFunction = processFactory(cfg, mem);
+		return { ok: true };
+	}
+	catch (e) {
+		ready = false;
+		return errorResult(e, 'process');
+	}
+}
+
 function process(left, right, t) {
 	return processFunction(left, right, t);
 }
@@ -152,6 +179,7 @@ export const customEffect = {
 	init,
 	setup,
 	setParams,
+	setMotion,
 	process,
 	isReady,
 	reset

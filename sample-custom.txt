@@ -1,11 +1,13 @@
-#mix:process
-for(i=0; i<=nbands;i++) {
-    ax[i] *= 1-mix;
-	ay[i] = mix;
-}
 #mix:init
-// nothing to do
+// niente da fare
 
+#mix:process
+const out = [];
+for (let i = 0; i < nbands; i++) {
+	out.push({ f: sx[i].f, a: sx[i].a * (1 - mix) });
+	out.push({ f: sy[i].f, a: sy[i].a * mix });
+}
+return out;
 
 #random sine:init
 mem.fmin = 100;
@@ -14,28 +16,16 @@ mem.n = 10;
 mem.rndx = randomizer();
 mem.rndy = randomizer();
 
-
-
-
-
 #random sine:process
-for(i=0; i<=nbands;i++) 
-	ax[i] = ay[i] = 0;
+const out = [];
 
-const fleft = mem.fmin * Math.pow(mem.fmax/mem.fmin, slider1);
-const fright = mem.fmin * Math.pow(mem.fmax/mem.fmin, slider2);
-const fact = fright/fleft;
+const fleft  = mem.fmin * Math.pow(mem.fmax / mem.fmin, slider1);
+const fright = mem.fmin * Math.pow(mem.fmax / mem.fmin, slider2);
+const fact = fright / fleft;
 
-for(i=0;i<mem.rx.length; i++) {
-    ax[i] = 1-mix;
-    r = mem.rndx(i);
-    fx[i] = fleft * Math.pow(fact, r);
+for (let i = 0; i < mem.n; i++) {
+	out.push({ f: fleft * Math.pow(fact, mem.rndx(i)), a: 1 - mix });
+	out.push({ f: fleft * Math.pow(fact, mem.rndy(i)), a: mix });
 }
 
-for(i=0;i<mem.ry.length; i++) {
-    ay[i] = mix;
-    r = mem.rndy(i);
-    fy[i] = fleft * Math.pow(fact, r);
-}
-
-
+return out;

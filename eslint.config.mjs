@@ -55,6 +55,10 @@ function scanGlobals() {
 
 const shared = scanGlobals();
 
+// common.js exposes these on the worker via Object.assign(self, lib), but
+// declares them indented inside initCommon(), so the column-0 scan misses them.
+Object.assign(shared, { faseAttesa: 'writable', freqCentrale: 'writable' });
+
 const errorRules = {
 	// Off: not bugs, or noisy against this project's intentional patterns.
 	'no-unused-vars': 'off',

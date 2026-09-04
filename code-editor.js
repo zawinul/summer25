@@ -597,6 +597,24 @@ let codeEditor = (function () {
 			opts.actions.paramChange(_currentDoc());
 	}
 
+	// Dopo un'interazione col puntatore su un cursore il focus resta su di lui:
+	// da li' le scorciatoie (Esc, F1, Ctrl+Enter, Ctrl+S) e la digitazione
+	// nell'editor non rispondono piu'. Glielo si restituisce, ma solo DOPO che il
+	// browser ha finito la sequenza del click - mouseup e click, che arrivano
+	// dopo pointerup, possono riportare il focus sul cursore - da qui il rinvio.
+	// Con tab/frecce il pointerup non scatta, quindi il cursore tiene il focus.
+	function _restoreFocus() {
+		setTimeout(() => {
+			if (!$overlay || !editors[activeScript])
+				return;
+			const el = document.activeElement;
+			const stuckOnSlider = !!el && el.classList && el.classList.contains('ce-param-slider');
+			const lostOutside = !el || el === document.body || !$overlay[0].contains(el);
+			if (stuckOnSlider || lostOutside)
+				editors[activeScript].focus();
+		}, 0);
+	}
+
 	// due file di cursori sotto agli editor: label, cursore, valore corrente.
 	// Le tacche sono disegnate a mano dietro al cursore (background di
 	// .ce-param-ticks) cosi' si vedono uguali su ogni browser.
@@ -615,7 +633,9 @@ let codeEditor = (function () {
 			$('<input type="range" class="ce-param-slider" spellcheck="false">')
 				.attr({ min: spec.min, max: spec.max, step: spec.step })
 				.appendTo(track)
-				.on('input', () => _onParamInput(spec.name));
+				.on('input', () => _onParamInput(spec.name))
+				// interazione col puntatore finita: si ridà il focus all'editor (v. _restoreFocus)
+				.on('pointerup mouseup', _restoreFocus);
 
 			$('<span class="ce-param-value"></span>').appendTo(row);
 		}
