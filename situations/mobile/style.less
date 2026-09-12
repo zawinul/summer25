@@ -1,20 +1,36 @@
 // Situazione "mobile": stesso DOM della situazione desktop (fin quando non
-// esiste un vero split model/view), ma ridotto via CSS a drag pad + pausa +
-// volume. La lista preset iniziale e' markup aggiunto da mobile.js.
+// esiste un vero split model/view del markup), ridotto via CSS a:
+//  - schermata iniziale: lista preset a tutto schermo (markup aggiunto da
+//    mobile.js)
+//  - schermata player: header compatto (indietro / nome preset / pausa /
+//    volume) sopra un drag pad quadrato che riempie il resto dello schermo.
+// Il bottone "indietro" e' aggiunto da mobile.js dentro .left-panel.
 
 body.mobile {
 	flex-direction: column;
+	height: 100vh;
+	overflow: hidden;
 
 	.container {
 		width: 100%;
 		max-width: 100%;
 		box-shadow: none;
 		border-radius: 0;
-		padding: 10px 15px;
+		padding: 8px 12px;
+		box-sizing: border-box;
+		flex: 0 0 auto;
+		border-bottom: 1px solid #e5e5e5;
 
 		>h1 {
 			display: none;
 		}
+	}
+
+	.left-panel {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		gap: 10px;
 	}
 
 	.no-fullscreen {
@@ -29,8 +45,75 @@ body.mobile {
 		display: none !important;
 	}
 
+	// pausa: niente margini da layout verticale, l'hint da tastiera <kbd>
+	// non serve su un touchscreen
+	.controls {
+		margin: 0;
+		width: auto;
+		flex: 0 0 auto;
+
+		kbd {
+			display: none;
+		}
+	}
+
+	// volume: compatto, senza il numero in dB
+	.control-group {
+		flex: 0 0 auto;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+
+		input[type="range"] {
+			width: 70px;
+		}
+	}
+
+	#amp-value {
+		display: none;
+	}
+
+	// nome preset: unica parte visibile di #preset-area, si allarga per
+	// spingere pausa/volume a destra
+	#preset-area {
+		display: block !important;
+		order: -1;
+		flex: 1;
+		min-width: 0;
+
+		.row:first-child {
+			display: none;
+		}
+
+		.name {
+			font-weight: bold;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+	}
+
+	.mobile-back-button {
+		order: -2;
+		flex: 0 0 auto;
+		border: none;
+		background: none;
+		color: #007bff;
+		font-size: 26px;
+		line-height: 1;
+		padding: 4px 8px;
+		cursor: pointer;
+	}
+
 	.panel {
 		flex: 1;
+		min-height: 0;
+	}
+
+	// evita che trascinare sul pad faccia scrollare/zoomare la pagina su
+	// touch (v. gestore pointer in pad-view.js)
+	.canvas-container canvas.dynamic {
+		touch-action: none;
 	}
 }
 

@@ -1,12 +1,13 @@
 // situations/mobile/mobile.js
 //
-// Script "view" specifico della situazione mobile. Il DOM e main.js/
-// mousepad.js sono condivisi con la situazione desktop (li riduce lo style
-// della situazione a drag pad + pausa + volume); questo file aggiunge solo
-// cio' che manca per il mobile: la schermata iniziale di scelta preset.
+// Script "view" specifico della situazione mobile. Il DOM e model.js/view.js/
+// pad-model.js/pad-view.js sono condivisi con la situazione desktop (lo
+// style della situazione li riduce a un header compatto + drag pad
+// quadrato); questo file aggiunge solo cio' che manca per il mobile: la
+// schermata iniziale di scelta preset, e il bottone per tornarci dal player.
 //
-// Se in query string c'e' gia' un preset (?preset=...), main.js lo carica
-// da solo: qui non facciamo nulla e si vede subito il player ridotto.
+// Se in query string c'e' gia' un preset (?preset=...), model.js lo carica
+// da solo: qui aggiungiamo solo il bottone indietro, non la lista.
 
 (function () {
 
@@ -35,9 +36,26 @@
 		}
 	}
 
+	// Bottone per tornare alla lista preset dal player ridotto: stessa
+	// navigazione via reload usata per scegliere un preset.
+	function addBackButton() {
+		let btn = $('<button class="mobile-back-button" title="preset list">‹</button>');
+		btn.on('click', function () {
+			const url = new URL(window.location.href);
+			url.searchParams.set('view', 'mobile');
+			url.searchParams.delete('preset');
+			url.searchParams.delete('autoplay');
+			window.location.href = url.toString();
+		});
+		$('.left-panel').prepend(btn);
+	}
+
 	if (!urlParams.preset) {
 		log('nessun preset in query string, mostro la lista');
 		showPresetList();
+	}
+	else {
+		addBackButton();
 	}
 
 })();

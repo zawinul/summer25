@@ -126,6 +126,14 @@ mousepad = (function () {
 		$(document).on("mousemove  click pointerdown pointermove pointercancel pointerup pointerout", function (evt) {
 			// console.log(`Mouse or pointer event: ${evt.type}`);
 
+			// Sulla situazione mobile evita che il drag sul pad faccia
+			// scrollare/zoomare la pagina (v. anche touch-action: none in
+			// situations/mobile/style.css).
+			if (window.APP_SITUATION == 'mobile' && mode == 'drag') {
+				evt.preventDefault();
+				evt.stopPropagation();
+			}
+
 			let where = 'out';
 			let canvas = canvases.wave.jc;
 			if (!canvas)

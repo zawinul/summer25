@@ -1,15 +1,26 @@
 body.mobile {
   flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
 }
 body.mobile .container {
   width: 100%;
   max-width: 100%;
   box-shadow: none;
   border-radius: 0;
-  padding: 10px 15px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  border-bottom: 1px solid #e5e5e5;
 }
 body.mobile .container > h1 {
   display: none;
+}
+body.mobile .left-panel {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
 }
 body.mobile .no-fullscreen {
   display: none !important;
@@ -20,8 +31,58 @@ body.mobile .controls.recorder-controls {
 body.mobile .subpanel {
   display: none !important;
 }
+body.mobile .controls {
+  margin: 0;
+  width: auto;
+  flex: 0 0 auto;
+}
+body.mobile .controls kbd {
+  display: none;
+}
+body.mobile .control-group {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+body.mobile .control-group input[type="range"] {
+  width: 70px;
+}
+body.mobile #amp-value {
+  display: none;
+}
+body.mobile #preset-area {
+  display: block !important;
+  order: -1;
+  flex: 1;
+  min-width: 0;
+}
+body.mobile #preset-area .row:first-child {
+  display: none;
+}
+body.mobile #preset-area .name {
+  font-weight: bold;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.mobile .mobile-back-button {
+  order: -2;
+  flex: 0 0 auto;
+  border: none;
+  background: none;
+  color: #007bff;
+  font-size: 26px;
+  line-height: 1;
+  padding: 4px 8px;
+  cursor: pointer;
+}
 body.mobile .panel {
   flex: 1;
+  min-height: 0;
+}
+body.mobile .canvas-container canvas.dynamic {
+  touch-action: none;
 }
 .mobile-preset-list {
   position: absolute;
