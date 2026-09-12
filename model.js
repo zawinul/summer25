@@ -1,0 +1,531 @@
+//"use strict";
+//
+// model — motore audio (AudioContext, worker, worklet), stato dei wave e dei
+// preset, serializzazione. Niente DOM qui a parte la lettura dei valori dei
+// parametri via $par/$parval (i parametri vivono nei controlli [par]: non e'
+// stato introdotto uno store separato). Le poche volte in cui serve
+// aggiornare qualcosa a schermo (spinner, nome preset, meter, ...) si chiama
+// in view.
+
+const fftSize = 1024 * 4;
+const overlap = 4;
+
+let audioContext;
+let vocoderWorker;
+let waveX, waveY;
+let waveXname, waveYname;
+let oscInStatus = {};
+let oscOutStatus = {};
+let vocoderOscillatorNode;
+let presetName;
+let isSuspended = true;
+let demoWaves;
+let recorder;
+let reverb;
+let spectralData;
+
+let voc_requested = 0;
+let voc_received = 0;
+
+const wavePrefix = 'data/waves/';
+
+model = (function () {
+
+	function log() {
+		let pars = ['model'];
+		for (let i = 0; i < arguments.length; i++) pars.push(arguments[i]);
+		console.log(...pars);
+	}
+
+	let oscCreated = Promise.withResolvers();
+	let oscInitialized = Promise.withResolvers();
+	let workerCreated = Promise.withResolvers();
+	let workerInitialized = Promise.withResolvers();
+
+	let masterGainNode;
+
+	const jsonTerminator = '###\n';
+	const fileMagic = '%S25P';
+
+	async function initAudio() {
+		if (audioContext) return;
+
+		try {
+			audioContext = new (window.AudioContext || window.webkitAudioContext)();
+			await audioContext.suspend();
+
+			const lib = initCommon(fftSize, overlap, audioContext.sampleRate);
+			Object.assign(window, lib);
+			mousepad.updateMotionUI();
+
+			reverb = await initReverb(audioContext);
+
+			await initVocoderWorker();
+			await initVocoderOscillator();
+
+			// main gain
+			masterGainNode = audioContext.createGain();
+			masterGainNode.gain.value = 1.0;
+
+			// recorder
+			recorder = await initRecorder(audioContext, $('#show-recorder')[0]);
+
+			vocoderOscillatorNode.connect(reverb.inputNode, VOCODER_WET_OUTPUT, 0);
+
+
+			vocoderOscillatorNode.connect(recorder.node, VOCODER_DRY_OUTPUT, RECORDER_DRY_INPUT);
+			reverb.outputNode.connect(masterGainNode);
+
+			masterGainNode.connect(recorder.node, 0, RECORDER_WET_INPUT);
+			masterGainNode.connect(audioContext.destination);
+
+		}
+		catch (e) {
+			log(e);
+			alert('Errore: ' + e);
+		}
+	}
+
+	async function initVocoderOscillator() {
+		log('in initVocoderOscillator');
+		await audioContext.audioWorklet.addModule('vocoder-osc.worklet.js');
+
+		let outputChannelCount = [];
+		outputChannelCount[VOCODER_DRY_OUTPUT] = 1;
+		outputChannelCount[VOCODER_WET_OUTPUT] = 2;
+
+		vocoderOscillatorNode = new AudioWorkletNode(audioContext, 'phase-vocoder-processor', {
+			numberOfInputs: 0,
+			numberOfOutputs: 2,
+			outputChannelCount
+		});
+		vocoderOscillatorNode.port.onmessage = evt => onOscillatorMessage(evt);
+		await oscCreated.promise;
+		log('initVocoderOscillator: osc created');
+
+		vocoderOscillatorNode.port.postMessage({
+			type: 'init',
+			sampleRate: audioContext.sampleRate,
+			fftSize,
+			overlap
+		});
+		await oscInitialized.promise;
+		log('initVocoderOscillator: osc initialized');
+	}
+
+	async function initVocoderWorker() {
+		if (vocoderWorker) {
+			vocoderWorker.terminate();
+		}
+
+		vocoderWorker = new Worker('vocoder.js');
+
+		vocoderWorker.onmessage = event => onVocoderMessage(event);
+
+		vocoderWorker.onerror = function (error) {
+			console.error('Errore worker:', error);
+		};
+
+
+		await workerCreated.promise;
+		log('Worker vocoder creato');
+
+
+		vocoderWorker.postMessage({
+			type: 'init',
+			sampleRate: audioContext.sampleRate,
+			fftSize,
+			overlap
+		});
+		await workerInitialized.promise;
+		log('Worker vocoder inizializzato');
+	}
+
+	function setAmp(dB) {
+		let amp = dbToAmplitude(dB);
+		masterGainNode.gain.setTargetAtTime(amp, audioContext.currentTime, 0.01);
+	}
+
+	function togglePause() {
+		if (isSuspended) {
+			audioContext.resume();
+			isSuspended = false;
+			sendAllParameters();
+			mousepad.forcePosition();
+		}
+		else {
+			audioContext.suspend();
+			isSuspended = true;
+		}
+	}
+
+	function sendAllParameters() {
+		onMergeMixChange();
+		mousepad.setMode('drag');
+		mousepad.updateEffectsParams();
+		mousepad.updateMotionParams();
+		mousepad.updateMotionUI();
+		mousepad.forcePosition();
+
+	}
+	window.sendAllParameters = sendAllParameters;
+
+	async function onOscillatorMessage(evt) {
+		//log({ onOscillatorMessage: evt.data.type })
+		let d = evt.data;
+		if (d.type == 'new-frame-request') {
+			voc_requested++;
+			vocoderWorker.postMessage({ type: 'new-frame-request' });
+		}
+		if (d.type == 'created') {
+			oscCreated.resolve();
+			log('osc created');
+		}
+		if (d.type == 'initialized') {
+			oscInitialized.resolve();
+			log('osc initialized');
+		}
+		if (d.type == 'custom-effect-result' || d.type == 'custom-effect-error') {
+			customEffectEdit.onWorkletMessage(d);
+		}
+	}
+
+
+	async function onVocoderMessage(evt) {
+		//log({ onVocoderMessage: evt.data.type })
+		let d = evt.data;
+		if (d.type == 'init_complete') {
+			workerInitialized.resolve();
+			log('worker initialized');
+
+		}
+		if (d.type == 'created') {
+			log('worker has been created');
+			workerCreated.resolve();
+		}
+		if (d.type == 'custom-merge-result' || d.type == 'custom-merge-error') {
+			customEdit.onWorkletMessage(d);
+		}
+		if (d.type == 'osc-in-status') {
+			oscInStatus = d.data;
+		}
+		if (d.type == 'osc-out-status') {
+			oscOutStatus = d.data;
+			mousepad.showOscStatus(oscOutStatus);
+			// spinge ux/uy e cx/cy verso l'audio effect custom (no-op se non attivo)
+			customEffectEdit.sendMotion(oscOutStatus);
+		}
+		if (d.type == 'new-frame') {
+			vocoderOscillatorNode.port.postMessage({
+				type: 'new-frame',
+				data: d.data
+			});
+			let size = view.getMeterSize();
+			vocoderWorker.postMessage({
+				type: 'graph-data-request',
+				size: size
+			});
+			voc_received++;
+			//console.log(`voc_requested: ${voc_requested}, voc_received: ${voc_received}`)
+
+		}
+		if (d.type == 'graph-data') {
+			let graphData = d.data;
+			//log({graphData});
+			window.graphData = graphData;
+			view.drawMeters(graphData);
+		}
+		if (d.type == 'spectral-data') {
+			spectralData = d.data;
+			if (Math.random() * 1000 < 1)
+				console.log({ spectralData });
+		}
+		if (d.type == 'error') {
+
+		}
+
+	}
+
+	function onMergeMixChange() {
+		let mergeMix = $par("merge-mix").val();
+		vocoderWorker.postMessage({
+			type: 'set-status', data: { mergeMix }
+		});
+	}
+
+	function randomWave(index) {
+		let w = demoWaves[Math.floor(Math.random() * demoWaves.length)];
+		let { file, name } = w;
+		let url = file.replace('./', wavePrefix);
+		loadWave(index, url);
+	}
+
+	async function loadWave(index, url) {
+		try {
+			view.spinnerOn();
+			let resp = await fetch(url);
+			let buf = await resp.arrayBuffer();
+			await setWave(index, buf, getFileName(url));
+		} finally {
+			view.spinnerOff();
+		}
+	}
+
+	async function setWaveFromRecorder(index) {
+		const data = recorder.getDryRecord();
+		if (data.length <= 0)
+			return;
+		if (index == 'y') {
+			waveY = data.slice();
+			mousepad.setWave(index, waveY);
+		}
+		else {
+			waveX = data.slice();
+			mousepad.setWave(index, waveX);
+		}
+
+		let payload = {
+			type: 'set-wave',
+			index: index,
+			buffer: data.buffer
+		};
+		vocoderWorker.postMessage(payload, [payload.buffer]);
+
+	}
+
+	async function setWave(index, arrayBuffer, name) {
+		if (index == 'y')
+			waveYname = name;
+		else
+			waveXname = name;
+		let audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+		if (audioBuffer.numberOfChannels > 1) {
+			console.warn("L'audio non è mono. Si utilizza solo il primo canale.");
+		}
+		const monoChannelData = audioBuffer.getChannelData(0);
+		if (index == 'y') {
+			waveY = monoChannelData.slice()
+			mousepad.setWave(index, waveY);
+		}
+		else {
+			waveX = monoChannelData.slice();
+			mousepad.setWave(index, waveX);
+		}
+		view.showWaveName(index, name);
+
+		let payload = {
+			type: 'set-wave',
+			index: index,
+			buffer: monoChannelData.buffer
+		};
+		vocoderWorker.postMessage(payload, [payload.buffer]);
+
+	}
+
+	async function loadPresetByName(name) {
+		let presetlist = await fetch('data/presets/list.json');
+		presetlist = await presetlist.json();
+		let p = presetlist.find(x => x.name == name);
+		if (!p)
+			return;
+		let url = `data/presets/${p.file}.s25`
+		await loadPreset(url);
+	}
+
+
+	async function loadPreset(url) {
+		view.spinnerOn();
+		try {
+			let resp = await fetch(url);
+			let buf = await resp.arrayBuffer();
+			let ok = restoreBytes(buf);
+			if (ok) {
+				view.showPresetName(getFileName(url));
+				mousepad.setMode('drag');
+			}
+		} finally {
+			view.spinnerOff();
+		}
+	}
+
+	function restoreBytes(arrayBuffer) {
+		vocoderWorker.postMessage({ type: 'set-status', data: { clearDelay: true } })
+		const jsonBytes = new Uint8Array(arrayBuffer);
+
+		for (let i = 0; i < fileMagic.length; i++) {
+			if (jsonBytes[i] != fileMagic.charCodeAt(i)) {
+				alert('File non valido');
+				return false;
+			}
+		}
+		let jsonText = '', terminatorFound = false;
+		let offset = fileMagic.length;
+		for (; offset < jsonBytes.length; offset++) {
+			jsonText += String.fromCharCode(jsonBytes[offset]);
+			if (jsonText.endsWith(jsonTerminator)) {
+				terminatorFound = true;
+				offset++;
+				break;
+			}
+		}
+		jsonText = jsonText.substring(0, jsonText.length - jsonTerminator.length);
+		let json = jsonText.trimStart().startsWith('{') ? JSON.parse(jsonText) : jsyaml.load(jsonText);
+		console.log(json);
+
+		let xsize = json.xlength * Float32Array.BYTES_PER_ELEMENT;
+		const xBuffer = arrayBuffer.slice(offset, offset + xsize);
+		waveX = new Float32Array(xBuffer);
+		offset += xsize;
+
+		let ysize = json.ylength * Float32Array.BYTES_PER_ELEMENT;
+		const yBuffer = arrayBuffer.slice(offset, offset + ysize);
+		waveY = new Float32Array(yBuffer);
+		restoreDataV2(json);
+		setTimeout(sendAllParameters, 1);
+		vocoderWorker.postMessage({ type: 'set-status', data: { clearDelay: true } })
+
+		return true;
+
+	}
+
+
+	function restoreDataV2(obj) {
+		mousepad.setWave('x', waveX, obj.xname);
+		view.showWaveName('x', obj.xname);
+		mousepad.setWave('y', waveY, obj.yname);
+		view.showWaveName('y', obj.yname);
+
+		let xpayload = {
+			type: 'set-wave',
+			index: 'x',
+			buffer: waveX.buffer
+		};
+		vocoderWorker.postMessage(xpayload);
+
+		let ypayload = {
+			type: 'set-wave',
+			index: 'y',
+			buffer: waveY.buffer
+		};
+		vocoderWorker.postMessage(ypayload);
+
+		let params = $('[par]').toArray();
+		for (let ctrl of params) {
+			let paramName = $(ctrl).attr('par');
+			let v = obj.par[paramName];
+			if (v === undefined)
+				console.log(`nel file manca il parametro "${paramName}"`)
+			else
+				$(ctrl).val('' + v);
+		}
+		mousepad.setTarget(obj.par.targetx, obj.par.targety);
+		mousepad.redraw();
+		setTimeout(function () {
+			$('[par]').trigger('input');
+			$('[par]').trigger('change');
+			mousepad.forcePosition();
+		}, 1);
+
+	}
+
+	function savePreset() {
+		let fileName = presetName;
+		if (!fileName) {
+			const now = new Date();
+			const pad = (num) => String(num).padStart(2, '0');
+
+			const timestamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+			fileName = `preset_${timestamp}`;
+		}
+
+		let bytes = saveBytes();
+		const fileBlob = new Blob(
+			[bytes],
+			{ type: 'application/s25' }
+		);
+
+		let dataURL = URL.createObjectURL(fileBlob);
+		const link = document.createElement('a');
+		link.href = dataURL;
+		link.target = "anotherWin";
+		link.download = fileName + '.s25';
+		document.body.appendChild(link);
+		link.addEventListener('click', (e) => {
+			e.stopPropagation();
+		}, { once: true });
+		link.click();
+	}
+
+	function saveBytes() {
+		let wx = waveX || new Float32Array(0);
+		let wy = waveY || new Float32Array(0);
+		let xname = view.getWaveName('x');
+		let yname = view.getWaveName('y');
+
+		let d = {
+			version: 2,
+			xlength: wx.length,
+			xname,
+			ylength: wy.length,
+			yname,
+			par: {}
+		}
+
+		$('[par]').toArray().forEach(function (p) {
+			p = $(p);
+			let par = p.attr('par');
+			let val = $parval(par);
+			d.par[par] = val;
+		})
+
+		let txt = fileMagic + '\n' + jsyaml.dump(d) + jsonTerminator;
+		return concatenateBytes(txt, wx, wy);
+	}
+
+	function concatenateBytes(text, wx, wy) {
+		const encoder = new TextEncoder();
+		const textBytes = encoder.encode(text);
+		const totalLength = textBytes.length + wx.byteLength + wy.byteLength;
+
+		const resultBuffer = new ArrayBuffer(totalLength);
+		const resultView = new Uint8Array(resultBuffer);
+		let offset = 0;
+
+		resultView.set(textBytes, offset);
+		offset += textBytes.length;
+		resultView.set(new Uint8Array(wx.buffer), offset);
+		offset += wx.byteLength;
+		resultView.set(new Uint8Array(wy.buffer), offset);
+		return resultBuffer;
+	}
+
+	function toggleRecording() {
+		let on = recorder.isRecording();
+		on = !on;
+		recorder.setRecording(on)
+		view.setRecordingIndicator(on);
+	}
+
+	return {
+		initAudio,
+		togglePause,
+		setAmp,
+		sendAllParameters,
+		onMergeMixChange,
+		randomWave,
+		loadWave,
+		setWave,
+		setWaveFromRecorder,
+		loadPresetByName,
+		loadPreset,
+		restoreBytes,
+		savePreset,
+		toggleRecording,
+	};
+
+})();
+
+
+window.setpar = function (data) {
+	vocoderWorker.postMessage({ type: 'set-status', data })
+}

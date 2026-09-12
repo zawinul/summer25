@@ -23,7 +23,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const SCANNED = [
 	'common.js', 'fft.js', 'contour.js', 'contour-key.js', 'custom-merge.js', 'custom-merge-edit.js',
 	'code-editor.js', 'custom-effect-edit.js',
-	'main.js', 'mousepad.js', 'record.js', 'reverb.js', 'spectre-canvas.js',
+	'model.js', 'view.js', 'mousepad.js', 'record.js', 'reverb.js', 'spectre-canvas.js',
 	'animate.js', 'vocoder.js', 'recorder.worklet.js', 'vocoder-osc.worklet.js',
 ];
 

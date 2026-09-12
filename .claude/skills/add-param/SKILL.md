@@ -5,17 +5,17 @@ description: Wire a new UI parameter end-to-end in Summer25 — the par="..." co
 
 A parameter in this project lives in at least three places. Missing one produces a control that moves but changes nothing, or a value that silently arrives as a string. Work through every step.
 
-## 1. The control — `index.html`
+## 1. The control — `situations/desktop/view.html`
 
-Add the input with a `par="name"` attribute. The `par` name is the key used everywhere else; ids and `name` attributes are incidental.
+Add the input with a `par="name"` attribute. The `par` name is the key used everywhere else; ids and `name` attributes are incidental. (`index.html` itself is just the empty app-shell — see "UI shell and situations" in CLAUDE.md.)
 
 Place it inside the container that matches its kind — the container class determines how it gets sent:
 
-- `.motion-controls` (`index.html:187`) — collected automatically, no JS change needed for the send path.
-- `.effects-controls` (`index.html:328`) — triggers `updateEffectsParams`, which handles each control explicitly, so it *does* need a JS change.
-- the merge mix cursor — sent explicitly by `onMergeMixChange` (`main.js`). Custom merge is the only merge mode now: `par="merge-mode"` is the "Combine mode" preset selector wired in `custom-merge-edit.js`, not a control read here; p1..p8 go through `customEdit`'s own send path instead.
+- `.motion-controls` (`situations/desktop/view.html:135`) — collected automatically, no JS change needed for the send path.
+- `.effects-controls` (`situations/desktop/view.html:255`) — triggers `updateEffectsParams`, which handles each control explicitly, so it *does* need a JS change.
+- the merge mix cursor — sent explicitly by `onMergeMixChange` (`model.js`). Custom merge is the only merge mode now: `par="merge-mode"` is the "Combine mode" preset selector wired in `custom-merge-edit.js`, not a control read here; p1..p8 go through `customEdit`'s own send path instead.
 
-`$parval` returns a Number by default. If the value is text or a checkbox-style flag, add a bare `isString` or `isBoolean` attribute to the element (`main.js:40`) — without it, `"true"` becomes `NaN`.
+`$parval` returns a Number by default. If the value is text or a checkbox-style flag, add a bare `isString` or `isBoolean` attribute to the element (`view.js:19`) — without it, `"true"` becomes `NaN`.
 
 ## 2. The worker declaration — `vocoder.js:27`
 
@@ -29,9 +29,9 @@ Depending on where the control lives:
 
 - **Motion control:** nothing to write. `updateMotionParams` (`mousepad.js:274`) reads every `.motion-controls [par]` and posts them. Confirm the control really is inside that container.
 - **Effects control:** add explicit handling in `updateEffectsParams` (`mousepad.js:678`) — read with `$parval`, apply it to the relevant audio node, and include it in the `set-status` post if the worker needs it.
-- **Merge mix:** add it to the destructured payload in `onMergeMixChange` (`main.js`). A new custom-merge scriptlet parameter instead goes through `custom-merge-edit.js`'s p1..p8 (`PARAM_NAMES`), not through `inparams`.
+- **Merge mix:** add it to the destructured payload in `onMergeMixChange` (`model.js:249`). A new custom-merge scriptlet parameter instead goes through `custom-merge-edit.js`'s p1..p8 (`PARAM_NAMES`), not through `inparams`.
 
-`sendAllParameters` (`main.js:447`) is the fan-out called after preset load; it delegates to the functions above, so correct placement means it is already covered.
+`sendAllParameters` (`model.js:162`) is the fan-out called after preset load; it delegates to the functions above, so correct placement means it is already covered.
 
 ## 4. Worklet copy — only for DSP constants
 
@@ -41,7 +41,7 @@ Ordinary parameters flow to the worklet as audio data, not as constants — they
 
 ## 5. Presets
 
-No action needed: `restoreDataV2` (`main.js:1014`) iterates all `[par]` elements and `saveBytes` captures them, so the control joins the `.s25` payload automatically. Older presets lacking the key log `nel file manca il parametro "x"` and keep the HTML default — acceptable, but mention it if the new parameter's default meaningfully changes how old presets sound.
+No action needed: `restoreDataV2` (`model.js:392`) iterates all `[par]` elements and `saveBytes` captures them, so the control joins the `.s25` payload automatically. Older presets lacking the key log `nel file manca il parametro "x"` and keep the HTML default — acceptable, but mention it if the new parameter's default meaningfully changes how old presets sound.
 
 ## 6. Verify
 

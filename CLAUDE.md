@@ -18,15 +18,17 @@ There are no tests and no formatter. `common.js` has one ad-hoc self-check, `tes
 
 ## UI shell and situations
 
-`index.html` is an empty shell (just `<head>` + a single `<script src="app-shell.js">`). `app-shell.js` decides which "situation" to run — currently `desktop` (today's full UI) or `mobile` (preset list, then a reduced player: drag pad + pause + volume) — from `?view=desktop|mobile` in the query string, falling back to a `pointer: coarse` + viewport-width guess. It then fetches that situation's HTML fragment from `situations/<name>/`, injects it into `<body>`, links its CSS, and loads the same script set (`main.js`, `mousepad.js`, …) dynamically in order before calling `window.mainInit()` (main.js exposes `init` this way instead of `$(() => init())`, since with dynamic script loading `document.readyState` can already be `'complete'` by the time main.js runs).
+`index.html` is an empty shell (just `<head>` + a single `<script src="app-shell.js">`). `app-shell.js` decides which "situation" to run — currently `desktop` (today's full UI) or `mobile` (preset list, then a reduced player: drag pad + pause + volume) — from `?view=desktop|mobile` in the query string, falling back to a `pointer: coarse` + viewport-width guess. It then fetches that situation's HTML fragment from `situations/<name>/`, injects it into `<body>`, links its CSS, and loads the same script set (`model.js`, `view.js`, `mousepad.js`, …) dynamically in order before calling `window.mainInit()` (`view.js` exposes `init` this way instead of `$(() => init())`, since with dynamic script loading `document.readyState` can already be `'complete'` by the time it runs).
 
-There is no model/view split yet: both situations currently load the same `situations/desktop/view.html` DOM (main.js/mousepad.js need it), and `mobile` differs only by an added stylesheet (`situations/mobile/style.css`, hides everything but the drag pad/pause/volume) plus a small `situations/mobile/mobile.js` that shows a preset-list overlay when no `?preset=` is present. Choosing a preset there does a full reload to `?view=mobile&preset=<name>`. `style.less`/`style.css` live under `situations/desktop/` now, not at the repo root.
+`main.js` was split into `model.js` (audio engine, state, preset load/save/serialize) and `view.js` (DOM wiring, modals, keyboard shortcuts, meter canvases, bootstrap) — same IIFE-returning-API pattern as `mousepad`/`animate`/`customEdit`. Parameters still live in the `[par]` DOM controls, not a separate store (see below): `model.js` reads/writes them via `$par`/`$parval` (declared in `view.js`) exactly as before, so preset save/restore still touches the DOM. The two files talk to each other through their public objects (`model.xxx()`, `view.xxx()`); state that's also read directly by `mousepad.js` (`waveX`, `isSuspended`, `vocoderWorker`, `oscInStatus`/`oscOutStatus`, …) stays a plain top-level global exactly as before, just now declared in `model.js`/`view.js` instead of `main.js`. `mousepad.js` itself still mixes pad state with canvas drawing/input — not split (yet).
+
+Both situations load the same `situations/desktop/view.html` DOM (model.js/mousepad.js need it), and `mobile` differs only by an added stylesheet (`situations/mobile/style.css`, hides everything but the drag pad/pause/volume) plus a small `situations/mobile/mobile.js` that shows a preset-list overlay when no `?preset=` is present. Choosing a preset there does a full reload to `?view=mobile&preset=<name>`. `style.less`/`style.css` live under `situations/desktop/` now, not at the repo root.
 
 ## Three execution contexts
 
 The same DSP code is spread across three isolated contexts, and this is the main source of bugs:
 
-1. **Main thread** (`main.js`, `mousepad.js`, `record.js`, `reverb.js`, …) — UI, audio graph, presets.
+1. **Main thread** (`model.js`, `view.js`, `mousepad.js`, `record.js`, `reverb.js`, …) — UI, audio graph, presets.
 2. **`vocoder.js`** — a classic Web Worker doing analysis/merge/resynthesis. It `importScripts` `fft.js`, `common.js`, `contour.js`, `custom-merge.js`, so **`common.js` must stay free of DOM and jQuery references**.
 3. **`vocoder-osc.worklet.js` / `recorder.worklet.js`** — AudioWorklets. Worklets cannot `importScripts`, so the shared constant enums from `common.js` are **duplicated verbatim** inside them. Change such a constant in every copy or the contexts silently disagree.
 
@@ -36,7 +38,7 @@ Worker message dispatch is a flat chain of `if (type == …)` around `vocoder.js
 
 ## UI parameters use the `par` attribute
 
-Controls are bound by a custom `par="name"` HTML attribute, not by id. Read them with `$parval(name)` and select them with `$par(name)` (`main.js:35`). `$parval` coerces to Number unless the element carries an `isString` or `isBoolean` attribute.
+Controls are bound by a custom `par="name"` HTML attribute, not by id. Read them with `$parval(name)` and select them with `$par(name)` (`view.js:11`). `$parval` coerces to Number unless the element carries an `isString` or `isBoolean` attribute.
 
 Worker-side, `set-status` coerces each incoming value against the *existing* type of `inparams[k]` (`vocoder.js:577`), so a new parameter must be pre-declared in `inparams` (`vocoder.js:27`) with a correctly-typed default — otherwise it arrives as a string. See the `/add-param` skill for the full wiring.
 
@@ -49,7 +51,7 @@ Presets auto-collect every `[par]` element, so adding a control changes the `.s2
 - IIFE module pattern, no ES modules: `mousepad = (function(){ … return {init, …} })()`. Globals are shared across files on purpose.
 - Identifiers and comments are bilingual IT/EN (`calcolaProfiloSpettrale`, `normalizzaFase`). Match the language already used in the file.
 - Each file defines its own `log()` that prefixes a tag (`'main'`, `'voc-osc'`, …). Use the local one.
-- CSS is authored in LESS (`style.less`, `data/help/help.less`) and the compiled `.css` is committed alongside it. Edit the `.less` and keep the `.css` in sync — do not edit the `.css` alone.
+- CSS is authored in LESS (`situations/desktop/style.less`, `situations/mobile/style.less`, `data/help/help.less`) and the compiled `.css` is committed alongside it. Edit the `.less` and keep the `.css` in sync — do not edit the `.css` alone (there's no `lessc` in `node_modules`, so compile by hand).
 
 ## Repo
 
