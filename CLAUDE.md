@@ -14,7 +14,7 @@ There are no tests and no formatter. `common.js` has one ad-hoc self-check, `tes
 
 `npm run lint` runs an errors-only ESLint pass (`eslint.config.mjs`) — the only automated check in the repo, and the only thing that catches a typo'd identifier since nothing compiles. It is configured for genuine bugs only; **do not add formatting or style rules**. `package.json` exists solely for this; it is not a build step.
 
-`presets/`, `waves/`, `ir/` and `old/` are gitignored but **required at runtime** — a fresh clone cannot run without them. `waves/makelist.js` regenerates the wave list via Node.
+`data/presets/`, `data/waves/`, `ir/` and `old/` are gitignored but **required at runtime** — a fresh clone cannot run without them. `data/waves/makelist.js` regenerates the wave list via Node.
 
 ## Three execution contexts
 
@@ -43,7 +43,7 @@ Presets auto-collect every `[par]` element, so adding a control changes the `.s2
 - IIFE module pattern, no ES modules: `mousepad = (function(){ … return {init, …} })()`. Globals are shared across files on purpose.
 - Identifiers and comments are bilingual IT/EN (`calcolaProfiloSpettrale`, `normalizzaFase`). Match the language already used in the file.
 - Each file defines its own `log()` that prefixes a tag (`'main'`, `'voc-osc'`, …). Use the local one.
-- CSS is authored in LESS (`style.less`, `help/help.less`) and the compiled `.css` is committed alongside it. Edit the `.less` and keep the `.css` in sync — do not edit the `.css` alone.
+- CSS is authored in LESS (`style.less`, `data/help/help.less`) and the compiled `.css` is committed alongside it. Edit the `.less` and keep the `.css` in sync — do not edit the `.css` alone.
 
 ## Repo
 

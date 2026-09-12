@@ -24,15 +24,15 @@
 			help: '<h2>Come si usa</h2><p>…</p>',
 			                                    // html, oppure funzione (anche async) che lo ritorna:
 			                                    // il pulsante Help compare solo se il testo c'e' davvero.
-			                                    // Lo stile e' quello di help/help.css: se l'html non
-			                                    // contiene gia' un .paper viene incapsulato in uno.
+			                                    // Lo stile e' quello di data/help/help.css: se l'html
+			                                    // non contiene gia' un .paper viene incapsulato in uno.
 			params: [                           // opzionale: due file di cursori sotto agli editor
 				{ name: 'p1', label: 'p1', min: 0, max: 1, step: .01, default: .5, ticks: [0, .25, .5, .75, 1] },
 				// … il documento porta i valori in doc.params { p1: .5, … }; l'azione
 				// paramChange(doc) scatta a ogni movimento, senza uscire dal Try in prova
 			],
 			presets: {                          // due categorie, distinte nella lista
-				libraryUrl: 'effect-presets.json',   // letta via fetch, sola lettura
+				libraryUrl: 'data/presets/effect-presets.json',   // letta via fetch, sola lettura
 				library: [ … ],                      // in alternativa/aggiunta, gia' pronti
 				user: () => leggiDaLocalStorage()    // la roba dell'utente, sovrascrivibile
 			},                                  // oppure un semplice array: vale come libreria
@@ -202,7 +202,8 @@ let codeEditor = (function () {
 					onChange: scripts.onChange || '',
 					process: scripts.process || ''
 				},
-				params: _docParams(doc.params, params)
+				params: _docParams(doc.params, params),
+				paramNames: _docParamNames(doc.paramNames, params)
 			},
 			params: params,
 			presets: o.presets || null,
@@ -498,7 +499,8 @@ let codeEditor = (function () {
 				onChange: doc.scripts.onChange,
 				process: doc.scripts.process
 			},
-			params: Object.assign({}, doc.params)
+			params: Object.assign({}, doc.params),
+			paramNames: Object.assign({}, doc.paramNames)
 		};
 	}
 
@@ -511,7 +513,8 @@ let codeEditor = (function () {
 			description: $('.ce-desc', $overlay).val(),
 			kind: docKind,
 			scripts: scripts,
-			params: _currentParams()
+			params: _currentParams(),
+			paramNames: _currentParamLabels()
 		};
 	}
 
@@ -524,6 +527,7 @@ let codeEditor = (function () {
 				editors[script].setValue(doc.scripts[script] || '');
 		}
 		_setParamValues(doc.params);
+		_setParamLabels(doc.paramNames);
 		_clearMarkers();
 		_updateHints();
 	}
@@ -584,6 +588,35 @@ let codeEditor = (function () {
 			const row = $(`.ce-param[data-param="${spec.name}"]`, $overlay);
 			$('.ce-param-slider', row).val(v);
 			$('.ce-param-value', row).text(_fmtParam(v));
+		}
+	}
+
+	// i nomi dei cursori possono essere rinominati dallo scriptlet init (v.
+	// _doTry piu' sotto): il documento porta con se' l'ultimo nome noto per
+	// ognuno, completato coi default (spec.label) per quelli mai rinominati
+	function _docParamNames(names, specs) {
+		const out = {};
+		for (let s of specs) {
+			const v = names ? names[s.name] : null;
+			out[s.name] = (typeof v == 'string' && v) ? v : s.label;
+		}
+		return out;
+	}
+
+	function _currentParamLabels() {
+		const out = {};
+		for (let spec of opts.params) {
+			const text = $(`.ce-param[data-param="${spec.name}"] .ce-param-label`, $overlay).text();
+			out[spec.name] = text || spec.label;
+		}
+		return out;
+	}
+
+	function _setParamLabels(map) {
+		for (let spec of opts.params) {
+			const v = map && map[spec.name];
+			const name = (typeof v == 'string' && v) ? v : spec.label;
+			$(`.ce-param[data-param="${spec.name}"] .ce-param-label`, $overlay).text(name).attr('title', name);
 		}
 	}
 
@@ -851,7 +884,8 @@ let codeEditor = (function () {
 				onChange: scripts.onChange || '',
 				process: scripts.process || ''
 			},
-			params: preset.params || {}
+			params: preset.params || {},
+			paramNames: preset.paramNames || {}
 		});
 		$('.ce-preset-desc', $overlay).text(preset.description || '');
 		_hideOutput();
@@ -868,7 +902,7 @@ let codeEditor = (function () {
 	}
 
 	/*
-		L'html iniettato adotta lo stile di help/help.css, che e' tutto agganciato
+		L'html iniettato adotta lo stile di data/help/help.css, che e' tutto agganciato
 		a .paper: se il contenuto non ne porta gia' uno, lo si incapsula.
 	*/
 	function _fillHelp() {
@@ -943,7 +977,13 @@ let codeEditor = (function () {
 		_clearMarkers();
 		_hideOutput();
 		const res = await _runAction(action, [_currentDoc()], opts.labels.try);
-		if (!$overlay || !_confirmable())
+		if (!$overlay)
+			return;
+		// init puo' aver rinominato p1..p8: se l'azione lo riporta, la modale
+		// aggiorna subito le label dei cursori
+		if (res.ok && res.paramNames)
+			_setParamLabels(res.paramNames);
+		if (!_confirmable())
 			return;
 		if (res.ok)
 			_enterConfirmMode();
@@ -1105,7 +1145,7 @@ let codeEditor = (function () {
 		if (typeof res == 'object') {
 			const message = res.message || res.error || '';
 			if (res.ok === true)
-				return { ok: true };
+				return { ok: true, paramNames: res.paramNames };
 			if (res.ok === false || message) {
 				return {
 					ok: false,

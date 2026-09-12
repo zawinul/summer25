@@ -7,8 +7,8 @@
 *.ogg
 *.s25
 
-presets/
-waves/
+data/presets/
+data/waves/
 ir/
 
 

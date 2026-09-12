@@ -2,9 +2,7 @@
 console.log('in vocoder oscillator worklet');
 
 import { clearDelay, setupDelay, doDelay, initDelay }  from './stereo-delay.js';
-import { effect } from './audio-effect.js';
 import { customEffect } from './custom-effect.js';
-console.log('effect', effect);
 const VOCODER_DRY_OUTPUT = 0;
 const VOCODER_WET_OUTPUT = 1;
 
@@ -25,9 +23,7 @@ class Vocoder extends AudioWorkletProcessor {
 		this.overlap = overlap;
 		this.sampleRate = sampleRate = _sampleRate;
 		this.outFrames = [];
-		this.pan = .5;
 		initDelay(sampleRate, 3 * sampleRate);
-		effect.init(sampleRate);
 		customEffect.init(sampleRate);
 		this.sampleCount = 0;
 		for (let i = 0; i < overlap; i++)
@@ -69,9 +65,6 @@ class Vocoder extends AudioWorkletProcessor {
 			Object.assign(this, d.value);
 			if (d.clearDelay)
 				clearDelay();
-			this.panLeft = Math.cos(this.pan * Math.PI / 2);
-			this.panRight = Math.sin(this.pan * Math.PI / 2);
-			console.log(`pan: ${this.pan}, left: ${this.panLeft}, right: ${this.panRight}`);
 		}
 
 		if (d.type === 'new-frame') {
@@ -123,8 +116,7 @@ class Vocoder extends AudioWorkletProcessor {
 
 		// il try avvolge l'intero blocco, non il singolo campione: se lo scriptlet
 		// utente esplode si perde un blocco, l'effetto custom si spegne e l'audio
-		// riparte dall'effetto di default invece di fermarsi
-		const custom = customEffect.isReady();
+		// riparte dall'effetto neutro (il solo pan) invece di fermarsi
 		try {
 			for (let i = 0; i < wetLeft.length; i++) {
 				let oscOutSample = 0;
@@ -132,11 +124,7 @@ class Vocoder extends AudioWorkletProcessor {
 					oscOutSample += outFrame.getSample();
 
 				dryMono[i] = oscOutSample;
-				let left = oscOutSample * this.panLeft;
-				let right = oscOutSample * this.panRight;
-				let effected = custom
-					? customEffect.process(left, right, this.sampleCount++)
-					: effect.process([left, right]);
+				let effected = customEffect.process(oscOutSample, this.sampleCount++);
 				let delOut = doDelay(effected[0], effected[1]);
 				wetLeft[i] = delOut[0];
 				wetRight[i] = delOut[1];

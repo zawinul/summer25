@@ -1,0 +1,170 @@
+/* Pagina di help: documento semplice e leggibile a schermo, niente più
+   imitazione della grafica dei paper accademici (niente colonne, niente
+   riquadro "abstract", niente font serif). */
+.paper {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 36px 40px 56px;
+  background-color: #fbfbfa;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+  color: #2b2b28;
+}
+.paper h1 {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0 0 4px;
+  color: #1a1a17;
+}
+.paper header {
+  margin-bottom: 28px;
+  padding-bottom: 16px;
+  border-bottom: 2px solid #c65a4a;
+}
+.paper header a {
+  font-size: 13px;
+  color: #8a4034;
+}
+.paper .authors {
+  font-size: 14px;
+  color: #6b6b66;
+  margin: 0 0 4px;
+}
+.paper .affiliations {
+  font-size: 13px;
+  color: #8a8a84;
+  margin: 4px 0;
+}
+.paper .abstract {
+  margin-bottom: 28px;
+}
+.paper .abstract h2 {
+  font-size: 17px;
+  font-weight: 600;
+  color: #1a1a17;
+  margin: 0 0 14px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #e6e6e0;
+}
+.paper .abstract p {
+  font-size: 16px;
+  line-height: 1.6;
+  color: #4a4a44;
+  margin: 0;
+}
+.paper section {
+  margin-bottom: 32px;
+}
+.paper .main-content {
+  column-count: 1;
+}
+.paper h2 {
+  font-size: 17px;
+  font-weight: 600;
+  color: #1a1a17;
+  margin: 0 0 14px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #e6e6e0;
+}
+.paper figure {
+  margin: 16px 0;
+  text-align: center;
+}
+.paper figure img {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid #e2e2dc;
+  border-radius: 4px;
+}
+.paper figcaption {
+  font-size: 12px;
+  color: #83837c;
+  margin-top: 8px;
+  text-align: left;
+}
+.paper table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 16px 0;
+  font-size: 13.5px;
+}
+.paper table caption {
+  font-size: 12px;
+  color: #83837c;
+  margin-bottom: 8px;
+  text-align: left;
+}
+.paper th,
+.paper td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid #ececE6;
+}
+.paper thead th {
+  font-weight: 600;
+  color: #1a1a17;
+  border-bottom: 2px solid #d8d8d0;
+}
+.paper .references ol {
+  padding-left: 20px;
+  font-size: 13px;
+  color: #55554e;
+}
+.paper .references li {
+  margin-bottom: 6px;
+}
+.paper code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, 'Courier New', monospace;
+  font-size: 0.9em;
+  background-color: #f0f0e9;
+  border-radius: 3px;
+  padding: 1px 5px;
+  color: #a3402f;
+}
+.paper kbd {
+  display: inline-block;
+  font-family: ui-monospace, SFMono-Regular, Consolas, 'Courier New', monospace;
+  font-size: 12px;
+  font-weight: 600;
+  background-color: #f0f0e9;
+  border: 1px solid #d3d3cb;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 1px 6px;
+  color: #33332e;
+}
+.paper .switch {
+  position: absolute;
+  top: 28px;
+  right: 32px;
+  display: flex;
+  gap: 8px;
+}
+.paper .switch img {
+  width: 22px;
+  height: 22px;
+  cursor: pointer;
+  border-radius: 3px;
+  opacity: 0.5;
+  transition: opacity 0.15s;
+}
+.paper .switch img:hover {
+  opacity: 1;
+}
+.paper[lang="ita"] .switch img[lang="ita"] {
+  display: none;
+}
+.paper[lang="eng"] .switch img[lang="eng"] {
+  display: none;
+}
+.content[lang="ita"] .paper[lang="eng"] {
+  display: none;
+}
+.content[lang="eng"] .paper[lang="ita"] {
+  display: none;
+}

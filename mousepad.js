@@ -733,7 +733,6 @@ mousepad = (function () {
 
 		vocoderOscillatorNode.port.postMessage({
 			type: 'set', value: {
-				pan,
 				altro: .123
 			}
 		});

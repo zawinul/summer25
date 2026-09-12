@@ -15,7 +15,6 @@ let vocoderOscillatorNode;
 let presetName;
 let isSuspended = true;
 let demoWaves;
-let mergeMode = 'mix';
 // let fullscreen = false;
 let player = false;
 let vertical = window.innerHeight > window.innerWidth;
@@ -24,8 +23,8 @@ let recorder;
 let reverb;
 let spectralData;
 
-const blue = '#007bff', lightGray = '#c0c0c0', darkGray = '#606060';
-const wavePrefix = 'waves/';
+const blue = '#007bff', darkGray = '#606060';
+const wavePrefix = 'data/waves/';
 
 let voc_requested = 0;
 let voc_received = 0;
@@ -100,12 +99,12 @@ const urlParams = getUrlParams();
 
 	async function init() {
 
-		demoWaves = await fetch('waves/demoWaves.json').then(r => r.json())
+		demoWaves = await fetch('data/waves/demoWaves.json').then(r => r.json())
 		await initUI();
 		//initWaveSelector();
 		mousepad.init();
 		await initAudio();
-		onMergeModeChange();
+		onMergeMixChange();
 		mousepad.updateEffectsParams();
 		mousepad.updateMotionParams();
 		// $('.btn-fullscreen.fs-open').on('click', () => setFullscreen(true));
@@ -127,8 +126,9 @@ const urlParams = getUrlParams();
 
 
 
-		$par("merge-mode,merge-mix,contourResolution").on('change', onMergeModeChange);
-		$par("merge-mix,contourResolution").on('input', onMergeModeChange);
+		// merge-mode e' il selettore di preset della custom merge: se ne occupa
+		// customEdit.init() (bind del 'change' e popolamento delle option)
+		$par("merge-mix").on('input change', onMergeMixChange);
 
 		loadPresetDiv = $('#modal-load-preset').detach();
 		$('#save-preset').on('click', function (evt) {
@@ -150,7 +150,7 @@ const urlParams = getUrlParams();
 				closeModals();
 			}
 		})
-		let presetlist = await fetch('presets/list.json');
+		let presetlist = await fetch('data/presets/list.json');
 		presetlist = await presetlist.json();
 		let listContainer = $('#select-preset', loadPresetDiv);
 		for (let p of presetlist) {
@@ -160,7 +160,7 @@ const urlParams = getUrlParams();
 			let file = $(this).val();
 			if (file) {
 
-				let url = `presets/${file}.s25`
+				let url = `data/presets/${file}.s25`
 				await loadPreset(url);
 				closeModals();
 			}
@@ -210,21 +210,15 @@ const urlParams = getUrlParams();
 		//initPresetDragAndDrop(p);
 		initDragAndDrop(p, onDropFile, onDropFileContent, 'preset');
 
-		let mmsel = $par("merge-mode");
-		for (let mm of mergeModes) {
-			let [value, label, tx, ty, tm] = mm;
-			$(`<option value="${value}">${label}</option>`).appendTo(mmsel);
-		}
-
 		let content = $('.help-on-line .content');
-		$.get("help/help-ita.html", function (data) {
+		$.get("data/help/help-ita.html", function (data) {
 			content.append(data);
 		});
-		$.get("help/help-eng.html", function (data) {
+		$.get("data/help/help-eng.html", function (data) {
 			content.append(data);
 		});
-		// content.load('help/help-ita.html');
-		// content.load('help/help-eng.html');
+		// content.load('data/help/help-ita.html');
+		// content.load('data/help/help-eng.html');
 		content.on('click', '.switch img', function () {
 			let lang = $(this).attr('lang');
 			content.attr('lang', lang);
@@ -267,8 +261,8 @@ const urlParams = getUrlParams();
 			setWaveFromRecorder('y');
 		});
 
-		customEdit.init();
-		customEffectEdit.init();
+		await customEdit.init();
+		await customEffectEdit.init();
 
 	}
 
@@ -418,8 +412,11 @@ const urlParams = getUrlParams();
 			recorder = await initRecorder(audioContext, $('#show-recorder')[0]);
 
 			vocoderOscillatorNode.connect(reverb.inputNode, VOCODER_WET_OUTPUT, 0);
+			
+			
 			vocoderOscillatorNode.connect(recorder.node, VOCODER_DRY_OUTPUT, RECORDER_DRY_INPUT);
 			reverb.outputNode.connect(masterGainNode);
+
 			masterGainNode.connect(recorder.node, 0, RECORDER_WET_INPUT);
 			masterGainNode.connect(audioContext.destination);
 
@@ -447,7 +444,7 @@ const urlParams = getUrlParams();
 	}
 
 	function sendAllParameters() {
-		onMergeModeChange();
+		onMergeMixChange();
 		mousepad.setMode('drag');
 		mousepad.updateEffectsParams();
 		mousepad.updateMotionParams();
@@ -549,42 +546,17 @@ const urlParams = getUrlParams();
 		drawMeterXMax = Math.max(x, drawMeterXMax * MAX_DECAY, .0001);
 		drawMeterYMax = Math.max(y, drawMeterYMax * MAX_DECAY, .0001);
 		drawMeterCMax = Math.max(c, drawMeterCMax * MAX_DECAY, .0001);
-		let drawColor = data.cx ? '#c0c0c0' : '#007bff';
-		let mode = $par("merge-mode").val();
-		let entry = mergeModes.find(x => x[0] == mode);
-		let [value, label, tx, ty, tm] = entry;
 
-		if (mode == 'xcy') {
-			drawMeter($('.meter .cx')[0], data.x, tx, blue, drawMeterXMax);
-			drawCountour($('.meter .cx')[0], data.cx, darkGray, drawMeterXMax);
+		// data.cx/cy/cm sono presenti solo se il preset in onda li ha assegnati
+		// (contourDisplay): drawCountour non disegna nulla quando mancano
+		drawMeter($('.meter .cx')[0], data.x, 'X', blue, drawMeterXMax);
+		drawCountour($('.meter .cx')[0], data.cx, darkGray, drawMeterXMax);
 
-			drawMeter($('.meter .cy')[0], data.y, ty, lightGray, drawMeterYMax);
-			drawCountour($('.meter .cy')[0], data.cy, blue, drawMeterYMax);
+		drawMeter($('.meter .cy')[0], data.y, 'Y', blue, drawMeterYMax);
+		drawCountour($('.meter .cy')[0], data.cy, darkGray, drawMeterYMax);
 
-			drawMeter($('.meter .cxy')[0], data.m, tm, lightGray, drawMeterCMax);
-			drawCountour($('.meter .cxy')[0], data.cm, blue, drawMeterCMax);
-		}
-		else if (mode == 'cxy') {
-			drawMeter($('.meter .cx')[0], data.x, tx, lightGray, drawMeterXMax);
-			drawCountour($('.meter .cx')[0], data.cx, blue, drawMeterXMax);
-
-			drawMeter($('.meter .cy')[0], data.y, ty, blue, drawMeterYMax);
-			drawCountour($('.meter .cy')[0], data.cy, darkGray, drawMeterYMax);
-
-			drawMeter($('.meter .cxy')[0], data.m, tm, lightGray, drawMeterCMax);
-			drawCountour($('.meter .cxy')[0], data.cm, blue, drawMeterCMax);
-			//drawCountour($('.meter .cxy')[0], data.cm, '#007bff');			
-		}
-		else {
-			drawMeter($('.meter .cx')[0], data.x, tx, blue, drawMeterXMax);
-			drawMeter($('.meter .cy')[0], data.y, ty, blue, drawMeterYMax);
-			drawMeter($('.meter .cxy')[0], data.m, tm, blue, drawMeterCMax);
-			// drawCountour($('.meter .cx')[0], data.cx, '#007bff');
-			// drawCountour($('.meter .cy')[0], data.cy, '#007bff');
-			// drawCountour($('.meter .cxy')[0], data.cm, '#007bff');
-			//drawCountour($('.meter .cxy')[0], data.cm, lightGray, drawMeterCMax);
-			//drawCountour($('.meter .cxy')[0], data.cm, '#007bff');			
-		}
+		drawMeter($('.meter .cxy')[0], data.m, 'merged', blue, drawMeterCMax);
+		drawCountour($('.meter .cxy')[0], data.cm, darkGray, drawMeterCMax);
 	}
 
 	const toDB = x => 20 * Math.log10(x);
@@ -771,19 +743,19 @@ const urlParams = getUrlParams();
 	// }
 
 	async function loadPresetByName(name) {
-		let presetlist = await fetch('presets/list.json');
+		let presetlist = await fetch('data/presets/list.json');
 		presetlist = await presetlist.json();
 		let p = presetlist.find(x => x.name == name);
 		if (!p)
 			return;
-		let url = `presets/${p.file}.s25`
+		let url = `data/presets/${p.file}.s25`
 		await loadPreset(url);
 	}
 
 
 	async function showPresetList() {
 		presetListPage = true;
-		let presetlist = await fetch('presets/list.json');
+		let presetlist = await fetch('data/presets/list.json');
 		presetlist = await presetlist.json();
 		let pl = $('.preset-list').show().removeClass('hidden');
 
@@ -819,18 +791,11 @@ const urlParams = getUrlParams();
 		}
 	}
 
-	function onMergeModeChange() {
-		mergeMode = $par("merge-mode").val();
-		$('body').attr('merge-mode', mergeMode);
+	function onMergeMixChange() {
 		let mergeMix = $par("merge-mix").val();
-		let contourResolution = $par("contourResolution").val();
 		vocoderWorker.postMessage({
-			type: 'set-status', data: {
-				mergeMode, mergeMix, contourResolution
-			}
+			type: 'set-status', data: { mergeMix }
 		});
-
-		$('.control-group.res-group').toggleClass('hidden', mergeMode != 'xcy' && mergeMode != 'cxy');
 	}
 
 	function loadFile(acceptedExtensions = null) {

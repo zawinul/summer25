@@ -2,9 +2,15 @@
 	custom-merge-edit.js - collega il code editor generico al merge custom.
 
 	E' il solo file che sa entrambe le cose: come si apre codeEditor e come si parla
-	al worker vocoder. Inietta nell'editor i preset (libreria da sample-custom.txt +
+	al worker vocoder. Inietta nell'editor i preset (libreria da data/presets/sample-custom.txt +
 	roba dell'utente in localStorage), l'help e le azioni try / commit / revert /
 	save / save as; codeEditor resta agnostico.
+
+	Il merge custom e' l'unica modalita' di merge: il <select id="merge-mode">
+	nel pannello principale ("Combine mode") non sceglie piu' fra algoritmi
+	diversi, sceglie fra i preset della custom merge (stessa libreria +
+	preset utente iniettati nella modale) e li applica subito, senza aprire
+	l'editor - v. _fillModeSelect / _onModeSelect piu' sotto.
 
 	Catena: il worker compila gli scriptlet in custom-merge.js e risponde con
 	custom-merge-result (esito compilazione) o custom-merge-error (esplosione a
@@ -18,7 +24,8 @@
 
 let customEdit = (function () {
 
-	const LIBRARY_URL = 'sample-custom.txt?a=' + Date.now();	// preset proposti, sola lettura
+	const LIBRARY_URL = 'data/presets/sample-custom.txt?a=' + Date.now();	// preset proposti, sola lettura
+	const HELP_URL = 'data/help/custom-merge-help.html?a=' + Date.now();	// help on line, letto via fetch
 	const STORE_KEY = 'summer25-custom-merges';			// libreria dell'utente, localStorage
 	const CURRENT_KEY = 'summer25-custom-merge';			// ultimo script in lavorazione
 	const REPLY_TIMEOUT = 3000;
@@ -56,7 +63,8 @@ let customEdit = (function () {
 				'}\n' +
 				'return out;'
 		},
-		params: {}
+		params: {},
+		paramNames: {}
 	};
 
 	let pending = {};									// id richiesta -> resolve
@@ -64,7 +72,7 @@ let customEdit = (function () {
 	let runningScripts = null;							// scriptlet confermati in onda (null = merge di default)
 	let runningParams = _defaultParams();				// valori di p1..p8 confermati in onda
 	let mergeParams = _defaultParams();				// valori correnti mandati al worker
-	let modeBeforeEditor = null;						// combine mode prima che l'editor forzasse 'custom'
+	let modeSelectPresets = { library: [], user: [] };	// libreria dei preset per il <select> "Combine mode"
 
 	function _defaultParams() {
 		const o = {};
@@ -93,17 +101,17 @@ let customEdit = (function () {
 		console.log(...pars);
 	}
 
-	function init() {
+	async function init() {
 		$('.do-custom-edit').on('click', open);
 		mergeParams = _mergeParams(_loadCurrent().params);
+		$par('merge-mode').on('change', _onModeSelect);
+		modeSelectPresets = await _loadModeSelectPresets();
+		_fillModeSelect();
 	}
 
 	function open() {
 		if (codeEditor.isOpen())
 			return;
-		// se un merge custom e' gia' in onda il mode e' 'custom' e va lasciato:
-		// _restoreMode ripristina solo un mode diverso da 'custom'
-		modeBeforeEditor = $par('merge-mode').val();
 		const doc = _loadCurrent();
 		mergeParams = _mergeParams(doc.params);
 		return openEditor({
@@ -115,7 +123,7 @@ let customEdit = (function () {
 				library: _libraryPresets,
 				user: _userPresets
 			},
-			help: HELP,
+			help: _loadHelp,
 			actions: {
 				try: _doTry,
 				commit: _doCommit,
@@ -170,12 +178,7 @@ let customEdit = (function () {
 		if (typeof vocoderWorker == 'undefined' || !vocoderWorker)
 			return Promise.resolve({ ok: false, message: 'worker vocoder non pronto' });
 
-		// il merge custom gira solo con combine mode = custom: mettilo prima di
-		// mandare gli script, cosi' onChange nel setup vede i valori veri
-		if ($par('merge-mode').val() != 'custom')
-			$par('merge-mode').val('custom').trigger('change');
-
-		// idem per p1..p8: onChange dentro il setup deve gia' vederli aggiornati
+		// p1..p8: onChange dentro il setup deve gia' vederli aggiornati
 		_sendParams();
 
 		return new Promise(resolve => {
@@ -191,12 +194,6 @@ let customEdit = (function () {
 		});
 	}
 
-	// rimette il combine mode com'era prima che l'editor forzasse 'custom'
-	function _restoreMode() {
-		if (modeBeforeEditor !== null && modeBeforeEditor != 'custom')
-			$par('merge-mode').val(modeBeforeEditor).trigger('change');
-	}
-
 	// ------------------------------------------------- azioni dell'editor
 
 	function _cloneScripts(s) {
@@ -209,8 +206,12 @@ let customEdit = (function () {
 	async function _doTry(doc) {
 		mergeParams = _mergeParams(doc.params);
 		const res = await _apply(doc.scripts);
-		if (res.ok)
+		if (res.ok) {
+			// init puo' aver rinominato p1..p8: si ricorda il nome risolto insieme
+			// al resto del documento, cosi' riapre gia' con le label giuste
+			doc.paramNames = res.paramNames || doc.paramNames;
 			_saveCurrent(doc);
+		}
 		return res;
 	}
 
@@ -229,7 +230,6 @@ let customEdit = (function () {
 		if (!runningScripts) {
 			if (typeof vocoderWorker != 'undefined' && vocoderWorker)
 				vocoderWorker.postMessage({ type: 'custom-merge-off' });
-			_restoreMode();
 			return { ok: true };
 		}
 		mergeParams = Object.assign({}, runningParams);
@@ -286,7 +286,8 @@ let customEdit = (function () {
 				description: doc.description || '',
 				kind: 'user',
 				scripts: _cloneScripts(doc.scripts),
-				params: _mergeParams(doc.params)
+				params: _mergeParams(doc.params),
+				paramNames: doc.paramNames || {}
 			};
 			localStorage.setItem(STORE_KEY, JSON.stringify(store));
 			_saveCurrent(store[name]);
@@ -294,6 +295,7 @@ let customEdit = (function () {
 			runningScripts = _cloneScripts(doc.scripts);
 			runningParams = _mergeParams(doc.params);
 			mergeParams = runningParams;
+			_refreshModeSelect(name); // no await: non blocca l'esito del salvataggio
 			return { ok: true };
 		}
 		catch (e) {
@@ -322,7 +324,8 @@ let customEdit = (function () {
 				description: doc.description || '',
 				kind: doc.kind || 'user',
 				scripts: _cloneScripts(doc.scripts),
-				params: _mergeParams(doc.params)
+				params: _mergeParams(doc.params),
+				paramNames: doc.paramNames || {}
 			}));
 		}
 		catch (e) {
@@ -338,12 +341,13 @@ let customEdit = (function () {
 			description: store[name].description || '',
 			kind: 'user',
 			scripts: _cloneScripts(store[name].scripts),
-			params: store[name].params || {}
+			params: store[name].params || {},
+			paramNames: store[name].paramNames || {}
 		}));
 	}
 
 	/*
-		Libreria di sola lettura: sample-custom.txt, un file di testo con sezioni
+		Libreria di sola lettura: data/presets/sample-custom.txt, un file di testo con sezioni
 			#<nome>:init      #<nome>:onChange      #<nome>:process
 		Ogni sezione e' opzionale, ma ne serve almeno una per preset. Le righe
 		vuote a inizio e fine di ogni scriptlet vengono tolte.
@@ -395,71 +399,102 @@ let customEdit = (function () {
 			.filter(p => p.scripts.init || p.scripts.onChange || p.scripts.process);
 	}
 
+	// --------------------------------------- selettore "Combine mode"
+
+	/*
+		Il <select id="merge-mode"> nel pannello principale: stessa libreria +
+		preset utente della modale, ma applicati subito, senza Try/OK - e' il
+		rimpiazzo diretto del vecchio selettore di modalita' algoritmiche.
+	*/
+	async function _loadModeSelectPresets() {
+		const library = await _libraryPresets();
+		const user = _userPresets();
+		return { library, user };
+	}
+
+	function _fillModeSelect() {
+		const select = $par('merge-mode');
+		const selected = select.val();
+
+		select.empty();
+		for (let kind of ['library', 'user']) {
+			const list = modeSelectPresets[kind];
+			if (!list.length)
+				continue;
+			const group = $('<optgroup></optgroup>').attr('label', kind).appendTo(select);
+			for (let p of list)
+				$('<option></option>').attr('value', p.name).text(p.name).appendTo(group);
+		}
+		if (selected)
+			select.val(selected);
+	}
+
+	function _findModePreset(name) {
+		return modeSelectPresets.library.find(p => p.name == name)
+			|| modeSelectPresets.user.find(p => p.name == name);
+	}
+
+	// applica un preset e lo mette subito in onda: a differenza di Try/OK
+	// nella modale, qui non c'e' conferma - selezionare e' gia' la conferma
+	async function _applyModePreset(preset) {
+		const doc = {
+			name: preset.name || '',
+			description: preset.description || '',
+			kind: preset.kind,
+			scripts: _cloneScripts(preset.scripts),
+			params: preset.params || {},
+			paramNames: preset.paramNames || {}
+		};
+		mergeParams = _mergeParams(doc.params);
+		const res = await _apply(doc.scripts);
+		if (res.ok) {
+			doc.paramNames = res.paramNames || doc.paramNames;
+			runningScripts = _cloneScripts(doc.scripts);
+			runningParams = mergeParams;
+			_saveCurrent(doc);
+		}
+		else if (codeEditor.isOpen())
+			codeEditor.showError(res, 'Combine mode');
+		return res;
+	}
+
+	async function _onModeSelect() {
+		const name = $par('merge-mode').val();
+		if (!name)
+			return;
+		const preset = _findModePreset(name);
+		if (!preset)
+			return;
+		const res = await _applyModePreset(preset);
+		if (!res.ok)
+			log(`preset "${name}" non applicato`, res.message);
+	}
+
+	// la libreria dell'utente cambia sotto i piedi a ogni salvataggio dalla
+	// modale: la si rilegge e si riseleziona il preset appena salvato
+	async function _refreshModeSelect(selectName) {
+		modeSelectPresets = await _loadModeSelectPresets();
+		_fillModeSelect();
+		if (selectName)
+			$par('merge-mode').val(selectName);
+	}
+
 	// -------------------------------------------------------------- help
 
-	const HELP = `
-		<h1>Custom combine</h1>
-		<p>I tre scriptlet fondono lo spettro di X e quello di Y in un unico spettro,
-		frame per frame. Formano un blocco unico: si provano e si salvano insieme.</p>
-
-		<h2>Quando gira ciascuno</h2>
-		<table>
-			<thead><tr><th>scriptlet</th><th>quando</th><th>a cosa serve</th></tr></thead>
-			<tbody>
-				<tr><td><b>init</b></td><td>una volta, all'applicazione</td><td>azzerare lo stato in <code>mem</code></td></tr>
-				<tr><td><b>onChange</b></td><td>a ogni movimento di mix / p1..p8</td><td>ricalcolare i coefficienti</td></tr>
-				<tr><td><b>process</b></td><td>per ogni frame di analisi</td><td>produrre lo spettro fuso</td></tr>
-			</tbody>
-		</table>
-
-		<h2>Cosa hai in mano</h2>
-		<table>
-			<tbody>
-				<tr><td><code>sx</code>, <code>sy</code></td><td>array di <code>nbands</code> oggetti <code>{ f, a }</code>, uno per banda: <code>f</code> = frequenza reale della banda, <code>a</code> = ampiezza. Riusati fra i frame.</td></tr>
-				<tr><td><code>nbands</code></td><td>numero di bande (met&agrave; della FFT)</td></tr>
-				<tr><td><code>sampleRate</code></td><td>campioni al secondo</td></tr>
-				<tr><td><code>mix</code></td><td>il cursore mix X/Y, da 0 a 1 (alias <code>merge</code>)</td></tr>
-				<tr><td><code>p1</code> … <code>p8</code></td><td>gli otto cursori nella modale, da 0 a 1, salvati col preset</td></tr>
-				<tr><td><code>mousex</code>, <code>mousey</code></td><td>la posizione corrente sul pad, da 0 a 1</td></tr>
-				<tr><td><code>t</code>, <code>count</code></td><td>millisecondi e frame dall'avvio</td></tr>
-				<tr><td><code>mem</code></td><td>oggetto libero che sopravvive fra una chiamata e l'altra</td></tr>
-				<tr><td><code>randomizer(seed)</code></td><td>ritorna una funzione <code>x =&gt; [0,1)</code> deterministica</td></tr>
-				<tr><td><code>contour(spectrum, resolution)</code></td><td>inviluppo delle ampiezze di uno spettro (<code>sx</code> o <code>sy</code>): ritorna una <b>funzione</b> <code>freq =&gt; ampiezza</code> che interpola il profilo, campionato a punti equispaziati in semitoni (non in Hz). <code>resolution</code> da 0 (pochi punti, mosse ampie) a 1 (un punto per banda circa). Vedi il preset <i>X * contour(Y)</i>.</td></tr>
-				<tr><td><code>hzToKey(hz)</code>, <code>keyToHz(key)</code></td><td>conversione Hz &lt;-&gt; numero di nota MIDI (69 = A4 = 440 Hz), es. <code>hzToKey(440) === 69</code></td></tr>
-				<tr><td><code>clamp(v,lo,hi)</code>, <code>lerp(a,b,t)</code></td><td>utilit&agrave;</td></tr>
-			</tbody>
-		</table>
-
-		<p><b>process</b> deve ritornare <b>un array di <code>{ f, a }</code></b>, di lunghezza
-		libera. In ricostruzione ogni <code>{ f, a }</code> viene ributtato nella banda pi&ugrave;
-		vicina: le ampiezze della stessa banda si sommano, la frequenza della banda &egrave;
-		la media delle frequenze pesata per l'ampiezza gi&agrave; accumulata. Le voci con
-		<code>a &le; 0</code> vengono ignorate.</p>
-
-		<p>I cursori <code>p1</code>…<code>p8</code> si regolano qui nella modale: ogni
-		movimento rilancia <b>onChange</b>. Fanno parte del preset, quindi ognuno riapre
-		con le sue posizioni.</p>
-
-		<h2>Attenzione</h2>
-		<p><b>process</b> gira una volta per frame di analisi: tienilo snello, e sposta in
-		<b>onChange</b> ogni calcolo che dipende solo dai parametri. Se lo script solleva un
-		errore mentre suona, il merge custom si spegne da solo e si torna al crossfade
-		di default.</p>
-
-		<h2>Comandi</h2>
-		<p><kbd>Ctrl</kbd>+<kbd>Enter</kbd> prova &middot; <kbd>Ctrl</kbd>+<kbd>S</kbd> salva &middot;
-		<kbd>F1</kbd> questo help &middot; <kbd>Esc</kbd> chiude.</p>
-		<p>Dopo <i>Try</i> il codice gira in prova: la barra mostra <b>OK</b> e <b>Not OK</b>
-		al posto di Save / Save as / Close. <b>OK</b> conferma; <b>Not OK</b> (o <kbd>Esc</kbd>)
-		rimette in onda il codice di prima rifacendo girare init e onChange, lasciando
-		intatto il testo nell'editor. Un errore durante la prova vale come <b>Not OK</b>.</p>
-
-		<h2>I due gruppi di preset</h2>
-		<p>La lista distingue <b>library</b>, i preset proposti che arrivano da
-		<code>sample-custom.txt</code> e sono di sola lettura, da <b>user</b>, i tuoi, che
-		vivono nel browser (localStorage). Partendo da un preset di libreria il pulsante
-		<i>Save</i> resta spento: usa <i>Save as</i> per farne una copia tua.</p>
-	`;
+	// testo in data/help/custom-merge-help.html; codeEditor accetta 'help' anche come
+	// funzione (pure async) che lo produce
+	async function _loadHelp() {
+		try {
+			const res = await fetch(HELP_URL);
+			if (!res.ok)
+				throw new Error(`${res.status} ${res.statusText}`);
+			return await res.text();
+		}
+		catch (e) {
+			log('help on line non letto da', HELP_URL, e);
+			return '';
+		}
+	}
 
 	return {
 		init,

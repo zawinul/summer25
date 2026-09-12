@@ -96,7 +96,7 @@ const errorRules = {
 };
 
 export default [
-	{ ignores: ['old/**', 'node_modules/**', 'jump/**', 'help/**', 'presets/**', 'waves/**', 'ir/**'] },
+	{ ignores: ['old/**', 'node_modules/**', 'jump/**', 'data/help/**', 'data/presets/**', 'data/waves/**', 'ir/**'] },
 
 	// Main thread: browser + jQuery + Monaco's AMD loader
 	{
@@ -159,7 +159,7 @@ export default [
 
 	// Node-run helper scripts
 	{
-		files: ['waves/makelist.js'],
+		files: ['data/waves/makelist.js'],
 		languageOptions: { globals: globals.node },
 	},
 ];

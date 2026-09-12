@@ -1,0 +1,38 @@
+[
+	{
+		"name": "bypass",
+		"description": "lascia passare il suono senza toccarlo, solo il pan",
+		"scripts": {
+			"init": "",
+			"onChange": "",
+			"process": "const p = pan * Math.PI / 2;\nreturn [sample * Math.cos(p), sample * Math.sin(p)];"
+		}
+	},
+	{
+		"name": "tremolo",
+		"description": "ampiezza modulata da una sinusoide lenta, velocità su speed",
+		"scripts": {
+			"init": "paramNames.p1 = 'speed';\nmem.phase = 0;",
+			"onChange": "const speed = p1;\n// speed da 0 a 1 -> da 0.2 a 12 Hz\nmem.step = 2 * Math.PI * (0.2 + speed * 11.8) / sampleRate;",
+			"process": "mem.phase += mem.step;\nlet s = Math.sin(mem.phase) * .5 + .5;\nlet m = sample * s;\nconst p = pan * Math.PI / 2;\nreturn [m * Math.cos(p), m * Math.sin(p)];"
+		}
+	},
+	{
+		"name": "auto pan",
+		"description": "il suono oscilla fra i due canali, velocità su speed, ampiezza su depth",
+		"scripts": {
+			"init": "paramNames.p1 = 'speed';\nparamNames.p2 = 'depth';\nmem.phase = 0;",
+			"onChange": "const speed = p1;\nconst depth = p2;\nmem.step = 2 * Math.PI * (0.05 + speed * 4) / sampleRate;\nmem.depth = depth;",
+			"process": "mem.phase += mem.step;\nlet s = Math.sin(mem.phase) * mem.depth;\nreturn [\n\tsample * (1 - s) * .5,\n\tsample * (1 + s) * .5\n];"
+		}
+	},
+	{
+		"name": "bitcrusher",
+		"description": "riduce risoluzione (bits) e frequenza di campionamento (rate)",
+		"scripts": {
+			"init": "paramNames.p1 = 'bits';\nparamNames.p2 = 'rate';\nmem.hold = 0;\nmem.count = 0;",
+			"onChange": "const bits = p1;\nconst rate = p2;\nmem.levels = Math.pow(2, 2 + Math.round((1 - bits) * 12));\nmem.every = 1 + Math.round(rate * 40);",
+			"process": "if (mem.count++ % mem.every == 0)\n\tmem.hold = Math.round(sample * mem.levels) / mem.levels;\nconst p = pan * Math.PI / 2;\nreturn [mem.hold * Math.cos(p), mem.hold * Math.sin(p)];"
+		}
+	}
+]

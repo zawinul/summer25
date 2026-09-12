@@ -16,19 +16,6 @@ const RECORDER_WET_INPUT = 1;
 const pi = Math.PI;
 const twoPi = 2 * Math.PI;
 
-const mergeModes = [
-	["mix", "X + Y", "X", "Y", "X+Y"],
-	// ["diff", "|X - Y|", "X", "Y", "|X-Y|"],
-	// ["min", "min(X,Y)", "X", "Y", "min(X,Y)"],
-	// ["max", "max(X,Y)", "X", "Y", "max(X,Y)"],
-	["dxmix", "ΔX + Y", "ΔX", "Y", "ΔX+Y"],
-	["dymix", "X + ΔY", "X", "ΔY", "X+ΔY"],
-	["dxdymix", "ΔX + ΔY", "ΔX", "ΔY", "ΔX+ΔY"],
-	["xcy", "X * contour[Y]", "X", "contour(Y)", "X*contour(Y)"],
-	["cxy", "Y * contour[X]", "contour(X)", "Y", "contour(X)*Y"],
-	["custom", "custom", "X", "Y", "custom(X,Y)"]
-];
-
 function lfowave(shape, rad, lfoDeltaPh) { // -PI < rad <PI
 	rad = normalize(rad);
 	if (shape == LFOWAVE_SQUARE)
@@ -512,7 +499,6 @@ function initCommon(fftSize, overlap, sampleRate) {
 		dbfsToAmplitude,
 
 		contourTable,
-		mergeModes,
 		now,
 		normalizeFreqLin,
 		denormalizeFreqLin,

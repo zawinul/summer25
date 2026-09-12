@@ -152,7 +152,8 @@ button.padmode.padmode.on {
   font-family: 'Courier New', Courier, monospace;
   font-size: 12px;
 }
-.control-group .do-custom-edit {
+.control-group .do-custom-edit,
+.control-group .do-custom-effect-edit {
   background-color: white;
   border: 1px solid #aaa;
   font-size: 20px;
@@ -164,9 +165,6 @@ button.padmode.padmode.on {
   padding: 0;
   vertical-align: top;
   line-height: 17px;
-  display: none;
-}
-[merge-mode="custom"] .control-group .do-custom-edit {
   display: inline-block;
 }
 .control-group.hidden {
@@ -935,7 +933,10 @@ body#the-body.player .no-fullscreen {
 }
 .ce-modal .ce-param-label {
   flex: 0 0 auto;
-  width: 22px;
+  width: 42px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: bold;
   color: #546e7a;
 }

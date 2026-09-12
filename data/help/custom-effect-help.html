@@ -1,0 +1,71 @@
+<div class="paper">
+<h1>Custom audio effect</h1>
+<p>I tre scriptlet lavorano sull'uscita mono del vocoder (prima del pan) e
+producono la coppia stereo, pan compreso, prima del delay. Formano un blocco
+unico: si provano e si salvano insieme. L'effetto neutro, senza scriptlet in
+onda, si limita a fare il pan.</p>
+
+<h2>Quando gira ciascuno</h2>
+<table>
+	<thead><tr><th>scriptlet</th><th>quando</th><th>a cosa serve</th></tr></thead>
+	<tbody>
+		<tr><td><b>init</b></td><td>una volta, all'applicazione</td><td>azzerare lo stato in <code>mem</code></td></tr>
+		<tr><td><b>onChange</b></td><td>a ogni movimento dei parametri</td><td>ricalcolare i coefficienti</td></tr>
+		<tr><td><b>process</b></td><td>per ogni campione</td><td>produrre il suono</td></tr>
+	</tbody>
+</table>
+
+<h2>Cosa hai in mano</h2>
+<table>
+	<tbody>
+		<tr><td><code>sample</code></td><td>il campione mono in ingresso, solo in <b>process</b></td></tr>
+		<tr><td><code>t</code></td><td>indice del campione dall'avvio, solo in <b>process</b></td></tr>
+		<tr><td><code>mem</code></td><td>oggetto libero che sopravvive fra una chiamata e l'altra</td></tr>
+		<tr><td><code>sampleRate</code></td><td>campioni al secondo</td></tr>
+		<tr><td><code>pan</code></td><td>il cursore Pan, da 0 a 1 - un parametro come gli altri, va applicato dallo scriptlet</td></tr>
+		<tr><td><code>wleft</code>, <code>wright</code></td><td>i pesi equal-power del pan, gia' pronti (<code>Math.cos(pan*.5*Math.PI)</code> e <code>Math.sin(pan*.5*Math.PI)</code>) - <code>return [sample * wleft, sample * wright];</code> e' il pan neutro</td></tr>
+		<tr><td><code>p1</code> … <code>p8</code></td><td>gli otto cursori sotto agli editor, da 0 a 1, salvati con l'effetto</td></tr>
+		<tr><td><code>ux</code>, <code>uy</code></td><td>dove punta l'utente nella drag area, da 0 a 1 — un loro cambiamento rilancia <b>onChange</b></td></tr>
+		<tr><td><code>cx</code>, <code>cy</code></td><td>la posizione corrente col <i>motion</i> applicato, da 0 a 1 — cambia di continuo ma <b>non</b> rilancia onChange, leggila in <b>process</b></td></tr>
+		<tr><td><code>hzToKey(hz)</code>, <code>keyToHz(key)</code></td><td>conversione Hz &lt;-&gt; numero di nota MIDI (69 = A4 = 440 Hz), es. <code>hzToKey(440) === 69</code></td></tr>
+	</tbody>
+</table>
+
+<p>I cursori <code>p1</code>…<code>p8</code> sono indipendenti dai <i>custom value</i>
+del pannello combine: si regolano qui nella modale e ogni movimento rilancia
+<b>onChange</b>. Fanno parte del preset, quindi ognuno riapre con le sue posizioni.</p>
+
+<p><b>init</b> puo' rinominare la label sotto al cursore assegnando
+<code>paramNames.p1</code> … <code>paramNames.p8</code> (es.
+<code>paramNames.p1 = 'speed';</code>): un parametro non toccato mostra
+<code>p1</code>…<code>p8</code>. Cambia solo la label - <b>onChange</b> e
+<b>process</b> continuano a vedere il parametro come <code>p1</code>…<code>p8</code>.
+Per leggibilita' conviene far iniziare lo scriptlet con una riga come
+<code>const speed = p1;</code>.</p>
+
+<p><b>process</b> deve ritornare <code>[left, right]</code>, due numeri finiti.
+E' l'unico obbligo: senza quello lo script viene rifiutato.</p>
+
+<h2>Attenzione</h2>
+<p><b>process</b> viene chiamato decine di migliaia di volte al secondo sul thread
+audio: tienilo corto, e sposta in <b>onChange</b> ogni calcolo che dipende solo dai
+parametri. Se lo script solleva un errore mentre suona, l'effetto custom si spegne
+da solo e il suono torna a passare pulito.</p>
+
+<h2>Comandi</h2>
+<p><kbd>Ctrl</kbd>+<kbd>Enter</kbd> prova · <kbd>Ctrl</kbd>+<kbd>S</kbd> salva ·
+<kbd>F1</kbd> questo help · <kbd>Esc</kbd> chiude.</p>
+<p>Dopo <i>Try</i> il codice gira in prova: la barra mostra <b>OK</b> e <b>Not OK</b>
+al posto di Save / Save as / Close. <b>OK</b> conferma; <b>Not OK</b> (o <kbd>Esc</kbd>)
+rimette in onda il codice di prima rifacendo girare init e onChange, lasciando
+intatto il testo nell'editor. Un errore durante la prova vale come <b>Not OK</b>.</p>
+<p>Salvare comporta una prova: quello che non compila non viene salvato. Un
+attimo prima del salvataggio puoi rivedere il commento associato.</p>
+
+<h2>I due gruppi di preset</h2>
+<p>La lista distingue <b>library</b>, i preset proposti, che arrivano dal file
+<code>data/presets/effect-presets.json</code> e sono di sola lettura, da <b>user</b>, i tuoi,
+che vivono nel browser (localStorage). Partendo da un preset di libreria il
+pulsante <i>Save</i> resta spento: usa <i>Save as</i> per farne una copia tua,
+che da quel momento potrai risalvare quante volte vuoi.</p>
+</div>

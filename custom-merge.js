@@ -25,6 +25,10 @@
 			mousex/mousey, t, count
 			randomizer   factory di rumore pseudo-casuale deterministico
 			contour      inviluppo delle ampiezze di uno spettro (v. sotto)
+			contourDisplay  { x, y, m }, di default null: process puo' assegnare a
+			             ciascun campo una funzione di contour (v. sopra) per farla
+			             disegnare nei meter di X, Y e merged. Azzerato a ogni frame
+			             prima di chiamare process: chi non la riassegna resta null.
 			clamp, lerp  utilita'
 			hzToKey, keyToHz  conversione Hz <-> numero di nota MIDI
 		DEVE ritornare un unico array di oggetti { f, a }, senza vincoli sulla
@@ -84,6 +88,18 @@ let customMerge = (function () {
 		};
 	}
 
+	// init puo' assegnare cfg.paramNames.pN per rinominare la label sotto al
+	// cursore nella modale: p1..p8 restano invece i nomi delle variabili viste
+	// da onChange/process, sempre e comunque (v. _resolveParamNames piu' sotto)
+	const PARAM_KEYS = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
+
+	function _defaultParamNames() {
+		const o = {};
+		for (let k of PARAM_KEYS)
+			o[k] = k;
+		return o;
+	}
+
 	const cfg = {
 		global: {},
 		t0: Date.now(),
@@ -97,12 +113,14 @@ let customMerge = (function () {
 		merge: .5,
 		p1: .5, p2: .5, p3: .5, p4: .5,
 		p5: .5, p6: .5, p7: .5, p8: .5,
+		paramNames: _defaultParamNames(),
 		mousex: .5,
 		mousey: .5,
 		sx: [],
 		sy: [],
 		randomizer: null,
 		contour,
+		contourDisplay: { x: null, y: null, m: null },
 		clamp,
 		lerp,
 		hzToKey,
@@ -183,6 +201,12 @@ let customMerge = (function () {
 		return ready;
 	}
 
+	// { x, y, m }: le funzioni di contour (v. sopra) che l'ultimo process ha
+	// assegnato per il display, o null per chi non le usa
+	function getContourDisplay() {
+		return cfg.contourDisplay;
+	}
+
 	/*
 		Torna al merge di default: nessuno scriptlet utente in onda.
 	*/
@@ -193,6 +217,22 @@ let customMerge = (function () {
 		for (let k in mem)
 			delete mem[k];
 		lastMix = NaN;
+		Object.assign(cfg.paramNames, _defaultParamNames());
+	}
+
+	/*
+		Legge cfg.paramNames (scritto da init) e lo completa: ogni voce non
+		toccata, o non stringa, resta al default pN. E' solo la label mostrata
+		sotto al cursore nella modale - non tocca lo scope degli scriptlet, che
+		vedono sempre e comunque p1..p8.
+	*/
+	function _resolveParamNames() {
+		const names = {};
+		for (let k of PARAM_KEYS) {
+			const name = cfg.paramNames[k];
+			names[k] = (typeof name == 'string' && name) ? name : k;
+		}
+		return names;
 	}
 
 	/*
@@ -202,20 +242,14 @@ let customMerge = (function () {
 	*/
 	function setup(scripts) {
 		scripts = scripts || {};
-		const vars = Object.keys(cfg).join(', ');
+		const baseVars = Object.keys(cfg).join(', ');
 		let stage = 'init';
 
 		try {
-			const initText = `let { ${vars} } = _;\n` + (scripts.init || '');
+			Object.assign(cfg.paramNames, _defaultParamNames());
+
+			const initText = `let { ${baseVars} } = _;\n` + (scripts.init || '');
 			const _init = new Function('_', 'mem', initText);
-
-			stage = 'onChange';
-			const changeText = `let { ${vars} } = _;\n` + (scripts.onChange || '');
-			const _change = new Function('_', 'mem', changeText);
-
-			stage = 'process';
-			const procText = `let { ${vars} } = _;\n` + (scripts.process || '') + '\n';
-			const _proc = new Function('_', 'mem', procText);
 
 			// collaudo a freddo: una passata di ognuno prima di mandare in onda
 			for (let k in mem)
@@ -223,6 +257,18 @@ let customMerge = (function () {
 
 			stage = 'init';
 			_init(cfg, mem);
+
+			// init puo' aver rinominato le label di p1..p8 (cfg.paramNames): non
+			// influenza lo scope, solo cosa torna a code-editor.js per i cursori
+			const names = _resolveParamNames();
+
+			stage = 'onChange';
+			const changeText = `let { ${baseVars} } = _;\n` + (scripts.onChange || '');
+			const _change = new Function('_', 'mem', changeText);
+
+			stage = 'process';
+			const procText = `let { ${baseVars} } = _;\n` + (scripts.process || '') + '\n';
+			const _proc = new Function('_', 'mem', procText);
 
 			stage = 'onChange';
 			_change(cfg, mem);
@@ -238,7 +284,7 @@ let customMerge = (function () {
 			ready = true;
 			// forza un onChange col primo frame vero, coi valori live dei parametri
 			lastMix = NaN;
-			return { ok: true };
+			return { ok: true, paramNames: names };
 		}
 		catch (e) {
 			ready = false;
@@ -291,6 +337,13 @@ let customMerge = (function () {
 			lastMix = merge;
 			changeFunction(cfg, mem);
 		}
+
+		// di default null a ogni frame: chi non la riassegna in process non
+		// mostra nessun contour, invece di lasciare appesa la funzione del frame
+		// (o del preset) precedente
+		cfg.contourDisplay.x = null;
+		cfg.contourDisplay.y = null;
+		cfg.contourDisplay.m = null;
 
 		// finche' gli scriptlet utente non sono collaudati (o dopo un errore) si
 		// usa il crossfade di default, non l'ultima procFunction rimasta appesa
@@ -349,6 +402,6 @@ let customMerge = (function () {
 	}
 
 	return {
-		init, setup, doIt, setParams, reset, isReady
+		init, setup, doIt, setParams, reset, isReady, getContourDisplay
 	}
 })();

@@ -13,7 +13,7 @@ Place it inside the container that matches its kind — the container class dete
 
 - `.motion-controls` (`index.html:187`) — collected automatically, no JS change needed for the send path.
 - `.effects-controls` (`index.html:328`) — triggers `updateEffectsParams`, which handles each control explicitly, so it *does* need a JS change.
-- merge/custom controls — sent explicitly by `onMergeModeChange` (`main.js:812`).
+- the merge mix cursor — sent explicitly by `onMergeMixChange` (`main.js`). Custom merge is the only merge mode now: `par="merge-mode"` is the "Combine mode" preset selector wired in `custom-merge-edit.js`, not a control read here; p1..p8 go through `customEdit`'s own send path instead.
 
 `$parval` returns a Number by default. If the value is text or a checkbox-style flag, add a bare `isString` or `isBoolean` attribute to the element (`main.js:40`) — without it, `"true"` becomes `NaN`.
 
@@ -29,7 +29,7 @@ Depending on where the control lives:
 
 - **Motion control:** nothing to write. `updateMotionParams` (`mousepad.js:274`) reads every `.motion-controls [par]` and posts them. Confirm the control really is inside that container.
 - **Effects control:** add explicit handling in `updateEffectsParams` (`mousepad.js:678`) — read with `$parval`, apply it to the relevant audio node, and include it in the `set-status` post if the worker needs it.
-- **Merge/custom control:** add it to the destructured payload in `onMergeModeChange` (`main.js:812`).
+- **Merge mix:** add it to the destructured payload in `onMergeMixChange` (`main.js`). A new custom-merge scriptlet parameter instead goes through `custom-merge-edit.js`'s p1..p8 (`PARAM_NAMES`), not through `inparams`.
 
 `sendAllParameters` (`main.js:447`) is the fan-out called after preset load; it delegates to the functions above, so correct placement means it is already covered.
 

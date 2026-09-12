@@ -1,0 +1,159 @@
+<div class="paper" lang="ita">
+
+    <div class="switch">
+        <img src="data/help/flag-it.svg" alt="🇮🇹" lang="ita" title="salta al manuale in italiano">
+        <img src="data/help/flag-en.svg" alt="🇺🇸" lang="eng" title="jump to the english manual">
+    </div>
+   
+    <header>
+        <h1>Summer25</h1>
+        <p class="authors">Paolo Andrenacci</p>
+        <a href="mailto:paolo.andrenacci@gmail.com">paolo.andrenacci@gmail.com</a>
+        <!-- <p class="affiliations"><sup>1</sup> aaa bbb ccc ddd</p>
+        <p class="affiliations"><sup>2</sup> eee fff ggg</p> -->
+    </header>
+
+    <section class="abstract">
+        <h2>Panoramica</h2>
+        <p>Summer25 è un'applicazione web sviluppata nell'estate del 2025 nata come esperimento e proposto come strumento ricreativo o didattico.
+        </p>
+    </section>
+
+    <div class="main-content">
+        <section>
+            <h2>Prova al volo</h2>
+            <p>Per rendersi conto di cosa può fare Summer25 prima di addentrarsi nel manuale puoi usare una di queste
+                due possibilità:.
+            <ul>
+                <li>Carica uno dei preset di esempio dal riquadro <b>Preset</b> a sinistra, premi <kbd>P</kbd> per riprodurlo,
+                    poi scorri col mouse premendo il bottone di sinistra nell'area quadrata centrale.</li>
+                <li>Carica due file audio casuali, uno per l'asse X e uno per l'asse Y premendo Alt-<kbd>X</kbd> e Alt-<kbd>Y</kbd>, 
+                    entra in modalità <i>drag</i> con <kbd>D</kbd> e inizia
+                    a sperimentare direttamente come sopra (<kbd>P</kbd> e poi drag).</li>
+                    <i>Nota: puoi continuare a cambiare al volo i campioni durante la prova.</i>
+            </ul>
+            </p>
+
+        </section>
+
+        <section>
+            <h2>Panoramica</h2>
+            <p>Summer25 è nata per sperimentare l'audio del browser in
+                tempo reale, utilizzando la tecnica di sintesi e risintesi denominata  "Phase Vocoder". 
+                L'obiettivo principale è la combinazione spettrale interattiva di due suoni chiamati X e Y. 
+                Funzionalità aggiuntive sono state integrate durante lo sviluppo.
+            </p>
+            <p>L'applicazione non è pensata per un uso professionale, sebbene possa produrre combinazioni sonore
+                interessanti. È invece concepita come uno strumento ricreativo o didattico per invogliare anche gli
+                utenti meno esperti a sperimentare la sintesi sonora.</p>🇮
+            <p>Utilizza due suoni che vengono mappati sugli assi X e Y dell'area di lavoro. Muovendo il mouse, è
+                possibile selezionare un punto all'interno del suono X e del suono Y. In quel punto, lo spettro viene
+                calcolato tramite l'analisi phase vocoder, i due spettri vengono combinati in vari modi e il risultato
+                viene risintetizzato in tempo reale.</p>
+        </section>
+
+        <section>
+            <h2>Utilizzo</h2>
+            <p>Per prima cosa, carica due file audio, uno per l'asse X e uno per l'asse Y. Sono supportati i formati
+                WAV, MP3 e OGG. L'applicazione gestisce sia suoni brevi (campioni) sia brani musicali completi. Alcuni
+                file di esempio sono disponibili nell'applicazione (utilizzare il pulsante "load" nelle sezioni "X Wave"
+                e "Y Wave" a sinistra). È inoltre possibile caricare i propri file dal disco utilizzando i pulsanti
+                "load" o trascinandoli (drag & drop) dal proprio file system nelle rispettive sezioni o nelle strisce sopra e a sinistra del pannello
+                principale.</p>
+
+            <p>Una volta caricati i file, premere il pulsante Play in alto a sinistra per avviare la sintesi e muoversi
+                all'interno del pannello principale tenendo premuto il pulsante sinistro del mouse.</p>
+        </section>
+
+        <section>
+            <h2>Drag</h2>
+            <img src="data/help/snapdrag-annotated.png" alt="Drag" width="400" height="300">
+        </section>
+
+        <section>
+            <h2>Motion</h2>
+            <p>Variando le coordinate <i>x,y</i> all'interno del pannello principale, è possibile muoversi attraverso lo
+                spettro dei due suoni. Movimenti lenti consentono l'esplorazione spettrale, mentre movimenti più ampi
+                possono creare modulazioni ed effetti melodici.</p>
+            <p>Esistono tre tipi di movimento: <i>manuale</i>, <i>lineare</i> e <i>ciclico</i>. Le tre modalità sono
+                attive contemporaneamente e i loro effetti si sommano.</p>
+            I dettagli per queste modalità possono essere configurati nel pannello "Motion", accessibile con il tasto M.
+            <p>
+                <i>Manual</i>: Il punto <i>x,y</i> viene spostato manualmente con il mouse. Il parametro "traction"
+                regola la reattività ai movimenti del mouse. Valori bassi si traducono in transizioni più fluide tra i
+                punti.<br>
+                <i>Linear</i>: Il punto <i>x,y</i> si muove in linea retta a velocità costante. Le componenti di
+                velocità x e y possono essere impostate indipendentemente. A una velocità di 1x, il punto si muove lungo
+                quella direzione alla velocità di riproduzione originale del campione.<br>
+                <i>Cyclic</i>: Il punto <i>x,y</i> viene modificato ciclicamente. I parametri X Ampl e Y Ampl
+                controllano l'ampiezza della modulazione. Per gli altri parametri, fare riferimento al grafico accanto a
+                essi per un'esplorazione intuitiva.
+            </p>
+
+
+        </section>
+
+        <section>
+            <h2>Effects</h2>
+            <p>to do</p>
+        </section>
+
+        <section>
+            <h2>Record</h2>
+            <p>to do</p>
+        </section>
+
+
+        <section>
+            <h2>Shortcuts</h2>
+
+            <table>
+                <caption><strong>Tabella 1:</strong> Scorciatoie.</caption>
+                <thead>
+                    <tr>
+                        <th>Tasti</th>
+                        <th>Azione</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><kbd>D</kbd>, <kbd>M</kbd>, <kbd>E</kbd>, <kbd>F1</kbd></td>
+                        <td>Apri rispettivamente i pannelli <i>Drag</i>, <i>Motion</i>, <i>Effects</i> e <i>Help</i></td>
+                    </tr>
+                    <tr>
+                        <td><kbd>Tab</kbd></td>
+                        <td>Scorri tra i pannelli <i>Drag</i>, <i>Motion</i> e <i>Effects</i></td>
+                    </tr>
+                    <tr>
+                        <td><kbd>X</kbd>, <kbd>Y</kbd></td>
+                        <td>Carica un suono dall'app o dal disco sull'asse X o Y, rispettivamente</td>
+                    </tr>
+                    <tr>
+                        <td><kbd>Alt</kbd>+<kbd>X</kbd>, <kbd>Alt</kbd>+<kbd>Y</kbd></td>
+                        <td>Carica un suono casuale dall'app sull'asse X o Y, rispettivamente</td>
+                    </tr>
+                    <tr>
+                        <td><kbd>P</kbd></td>       
+                        <td>Avvia/sospende la riproduzione dell'audio in uscita</td>
+                    </tr>
+                    <tr>
+                        <td><kbd>R</kbd></td>       
+                        <td>Avvia/sospende la registrazione dell'audio in uscita</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section class="references">
+            <h2>Credits</h2>
+            <ol>
+                <li>è stata utilizzata la libreria open source fft.js by @indutny <a href="https://github.com/indutny/fft.js">https://github.com/indutny/fft.js</a></li>
+                <li>alcuni campioni di esempio provengono da <a href="https://freesound.org/">https://freesound.org/</a>, altri da <a href="https://philharmonia.co.uk/resources/sound-samples/">https://philharmonia.co.uk/resources/sound-samples/</a>, altri da <a href="https://pixabay.com/it/sound-effects/">https://pixabay.com/it/sound-effects/</a></li>
+                <li>tutte le IR utilizzate per il riverbero provengono da <a href="https://samplicity.com/bricasti-m7-impulse-response-files/">https://samplicity.com/bricasti-m7-impulse-response-files/</a></li>
+            </ol>
+            Penso di aver sempre rispettato i limiti di utilizzo indicati nei rispettivi siti, ma sono pronto a rimuovere i contenuti su richiesta in caso di contestazioni.
+        </section>
+
+
+    </div>
+</div>

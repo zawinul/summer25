@@ -208,7 +208,8 @@ button.padmode {
 		font-size: 12px;
 	}
 
-	.do-custom-edit {
+	.do-custom-edit,
+	.do-custom-effect-edit {
 		background-color: white;
 		border: 1px solid #aaa;
 		font-size: 20px;
@@ -220,11 +221,7 @@ button.padmode {
 		padding: 0;
 		vertical-align: top;
 		line-height: 17px;
-		display: none;
-
-		[merge-mode="custom"] & {
-			display: inline-block;
-		}
+		display: inline-block;
 	}
 
 	&.hidden {
@@ -1245,7 +1242,10 @@ body#the-body.player {
 
 	.ce-param-label {
 		flex: 0 0 auto;
-		width: 22px;
+		width: 42px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 		font-weight: bold;
 		color: #546e7a;
 	}

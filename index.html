@@ -6,7 +6,7 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>Summer 25</title>
 	<link rel="stylesheet" id="main-css" href="style.css">
-	<link rel="stylesheet" id="help-css" href="help/help.css">
+	<link rel="stylesheet" id="help-css" href="data/help/help.css">
 </head>
 
 <body id="the-body" style="opacity:0">
@@ -85,23 +85,9 @@
 				<div class="control-group">
 					<label>Combine mode</label>
 					<button class="do-custom-edit">✎</button>
+					<!-- popolato da customEdit con i preset della custom merge (libreria +
+						utente): selezionarne uno lo applica subito, v. custom-merge-edit.js -->
 					<select id="merge-mode" par="merge-mode" isString>
-						<!-- <option selected value="mix">mix(X, Y)</option>
-						<option value="min">min(X, Y)</option>
-						<option value="max">max(X, Y)</option>
-						<option value="diff">|X-Y|</option>
-						<option value="mul">X*Y</option>
-
-						<option value="dxmix">mix(δX, Y)</option>
-						<option value="dymix">mix(X, δY)</option>
-						<option value="dxdymix">mix(δX, δY)</option>
-
-						<option value="dxmul">δX*Y</option>
-						<option value="dymul">X*δY</option>
-						<option value="dxdymul">δX*δY</option>
-
-						<option value="xcy">X * contour(Y)</option>
-						<option value="cxy">Y * contour(X)</option> -->
 					</select>
 				</div>
 
@@ -117,14 +103,6 @@
 						<option value=".75"></option>
 						<option value="1"></option>
 					</datalist>
-				</div>
-
-				<div class="control-group res-group">
-					<label style="font-weight: normal;">resolution</label>
-					<div class="side-label">lo</div>
-					<input type="range" par="contourResolution" min="0" max="1" value=".5" step=".01"
-						list="merge-mix-ticks">
-					<div class="side-label">hi</div>
 				</div>
 			</div>
 		</div>
@@ -157,16 +135,11 @@
 
 	<div class="panel">
 		<div class="panel-controls no-fullscreen">
-			<!-- <button id="btn-move-left">Move Left</button>
-			<button id="btn-move-right">Move Right</button> -->
 
-			<!-- <button class="padmode amp" data-mode="amp">[A] amp</button>-->
 			<button class="padmode pos on" data-mode="drag"><kbd>D</kbd> drag</button>
-			<!-- <button class="padmode speed" data-mode="speed">[S] speed</button> -->
 			<button class="padmode motion" data-mode="motion"><kbd>M</kbd> motion</button>
 			<button class="padmode motion" data-mode="effects"><kbd>E</kbd> effects</button>
 			<button class="padmode motion" data-mode="help"><kbd>F1</kbd> help</button>
-			<!-- <button class="padmode settings" data-mode="settings"><kbd>S</kbd> settings</button> -->
 		</div>
 
 		<div class="pad-area">
@@ -279,6 +252,11 @@
 								</select>
 								<span class="spaceright"></span>
 							</div>
+							<div class="control-group">
+								<label class="indent">Step glide</label>
+								<input type="range" min="0" max="1" value="0" step=".005" par="lfostepglide">
+								<span class="spaceright"></span>
+							</div>
 
 							<canvas id="lfo-shape-canvas"></canvas>
 						</div>
@@ -318,19 +296,19 @@
 							<option value="0" label="0"></option>
 							<option value="12" label="12"></option>
 						</datalist>
-						<h3>Pan
-						</h3>
+						<h3>Audio process</h3>
 						<div class="control-group">
 							<label>Pan</label>
 							<input type="range" par="pan" min="0" max="1" value=".5" step="0.01">
 							<span class="text" id="pan-value"></span>
 						</div>
-
-						<h3>Custom effect</h3>
 						<div class="control-group">
-							<label>Script</label>
-							<button class="do-custom-effect-edit">✎ edit</button>
-							<span class="text" id="custom-effect-value"></span>
+							<label>Effect</label>
+							<button class="do-custom-effect-edit">✎</button>
+							<!-- popolato da customEffectEdit coi preset dell'audio effect (libreria +
+								utente): selezionarne uno lo applica subito, v. custom-effect-edit.js -->
+							<select id="effect-preset" par="effect-preset" isString>
+							</select>
 						</div>
 
 						<h3>Delay

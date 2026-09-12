@@ -35,7 +35,6 @@ let inparams = {
 	dragging: false,
 	traction: 0,
 	mergeMix: .5,
-	mergeMode: 'mix',
 
 	speedx: 0,
 	speedy: 0,
@@ -51,7 +50,6 @@ let inparams = {
 
 	// contourBands:120,
 	// contourSmooth: 5,
-	contourResolution: .5,
 
 	scale: 1,
 	steps: 0,
@@ -196,28 +194,57 @@ function computeLfo() {
 	outparams.lfoph = v = normalize(v);
 	let xamp = lfoAmpRescale(inparams.lfoxamp);
 	let yamp = lfoAmpRescale(inparams.lfoyamp);
-	outparams.lfox = lfowaveX(inparams.lfowave, v * inparams.speedmultx, inparams.lfodeltaph) * xamp;
-	outparams.lfoy = lfowaveY(inparams.lfowave, v * inparams.speedmulty, inparams.lfodeltaph) * yamp;
+	let newX = lfowaveX(inparams.lfowave, v * inparams.speedmultx, inparams.lfodeltaph) * xamp;
+	let newY = lfowaveY(inparams.lfowave, v * inparams.speedmulty, inparams.lfodeltaph) * yamp;
+	let glide = Math.pow(.5, inparams.lfostepglide*8);
+	outparams.lfox += (newX - outparams.lfox) * glide;
+	outparams.lfoy += (newY - outparams.lfoy) * glide;
 }
 
+
+// posizione (in banda, non arrotondata) sull'asse log corrispondente al
+// pixel p di un grafico largo `size`: l'inversa della mappatura banda -> pixel
+// usata piu' sotto per x/y/m, cosi' le curve di contour restano allineate
+// alle barre sotto di loro.
+function pixelToBand(p, size, bandCount) {
+	if (p <= 0)
+		return 0;
+	let band = Math.exp(Math.log(p) * Math.log(bandCount) / Math.log(size));
+	return Math.min(band, bandCount - 1);
+}
 
 function getGraphData(size, data) {
 	let ret = getGraphData.ret;
 	let pos = getGraphData.pos;
-	for (let key in data)
-		ret[key] = ret[key] || new Float32Array(size);
+	let bandCount = fftSize / 2 + 1;
 
 	for (let key in data) {
 		let src = data[key];
-		let dst = ret[key];
+
+		// cx/cy/cm: non un array di banda ma una funzione di contour (freq ->
+		// ampiezza) assegnata da contourDisplay - si valuta un punto per pixel,
+		// niente bucketing log (che serve solo a ridurre un array piu' grande)
+		if (typeof src == 'function') {
+			let dst = ret[key] = ret[key] || new Float32Array(size);
+			for (let p = 0; p < size; p++)
+				dst[p] = src(bandToFrequency(pixelToBand(p, size, bandCount)));
+			continue;
+		}
+
+		// niente da mostrare questo frame (contourDisplay lasciato a null): non
+		// lasciare in giro il valore del frame/preset precedente
+		if (!src) {
+			delete ret[key];
+			continue;
+		}
+
+		let dst = ret[key] = ret[key] || new Float32Array(size);
 		dst.fill(0);
-		if (src) {
-			for (let j = 1; j < src.length; j++) {
-				let p = pos[j];
-				if (p === undefined)
-					p = pos[j] = Math.round(Math.exp(Math.log(size) * Math.log(j) / Math.log(src.length)));
-				let v = dst[p] = Math.max(dst[p], src[j]);
-			}
+		for (let j = 1; j < src.length; j++) {
+			let p = pos[j];
+			if (p === undefined)
+				p = pos[j] = Math.round(Math.exp(Math.log(size) * Math.log(j) / Math.log(src.length)));
+			dst[p] = Math.max(dst[p], src[j]);
 		}
 	}
 	return ret;
@@ -348,144 +375,47 @@ function segmentSpectralTransformLog(freq, amp, band, params) {
 	return { a: ampOut, f: freqOut }
 }
 
-let accx;
-let accy;
-let cx, cy, cm;
 let drawData;
 const clip = (v, min, max) => Math.min(Math.max(v, min), max);
-const PHMODEMIX = 0, PHMODEX = 1, PHMODEY = 2;
 
 
+// custom merge e' la sola modalita': le vecchie modalita' algoritmiche (mix,
+// dx/dy, xcy/cxy, ...) sono ora preset di libreria della custom merge (v.
+// data/presets/sample-custom.txt), non piu' rami di questa funzione.
 function mergeFrame(frame1, frame2) {
-
-	let mode = inparams.mergeMode;
-	let { magnitudes, phaseDeviation } = mergeFrameSpace;
-	let input_m1 = frame1.magnitudes;
-	let input_m2 = frame2.magnitudes;
-
+	const input_m1 = frame1.magnitudes;
+	const input_m2 = frame2.magnitudes;
 	const mix = inparams.mergeMix;
-	if (mode=='custom') {
-		// il try avvolge l'intero frame: se lo scriptlet utente esplode si perde
-		// un frame, il merge custom si spegne e si torna al crossfade di default
-		try {
-			customMerge.doIt(frame1, frame2, mergeFrameSpace, cx, cy, mix);
-		}
-		catch (e) {
-			customMerge.reset();
-			self.postMessage({
-				type: 'custom-merge-error',
-				script: 'process',
-				message: `${e.name || 'Error'}: ${e.message}\n\nscriptlet: process\n\n${e.stack || ''}`
-			});
-			mergeFrameSpace.magnitudes.fill(0);
-			mergeFrameSpace.phaseDeviation.fill(0);
-		}
-		drawData = { x: input_m1, y: input_m2, m: mergeFrameSpace.magnitudes }
-		return mergeFrameSpace;
+
+	// il try avvolge l'intero frame: se lo scriptlet utente esplode si perde
+	// un frame, il merge custom si spegne e si torna al crossfade di default
+	try {
+		customMerge.doIt(frame1, frame2, mergeFrameSpace, outparams.posx, outparams.posy, mix);
 	}
-	let phmode = PHMODEMIX;
-	if (mode == 'cxy')
-		phmode = PHMODEY;
-	else if (mode == 'xcy')
-		phmode = PHMODEX;
-
-	let len = fftSize / 2 + 1;
-
-	if (mode.includes('dx')) {
-		input_m1 = derivate(input_m1, 'x');
-		mode = mode.replace('dx', '');
+	catch (e) {
+		customMerge.reset();
+		self.postMessage({
+			type: 'custom-merge-error',
+			script: 'process',
+			message: `${e.name || 'Error'}: ${e.message}\n\nscriptlet: process\n\n${e.stack || ''}`
+		});
+		mergeFrameSpace.magnitudes.fill(0);
+		mergeFrameSpace.phaseDeviation.fill(0);
 	}
 
-	if (mode.includes('dy')) {
-		input_m2 = derivate(input_m2, 'y');
-		mode = mode.replace('dy', '');
+	// contourDisplay.x/y/m: funzioni di contour (freq -> ampiezza) che lo
+	// scriptlet process puo' assegnare per il display, al posto dei vecchi
+	// cx/cy/cm calcolati qui dentro. null per chi non le usa.
+	const contourDisplay = customMerge.getContourDisplay();
+	drawData = {
+		x: input_m1,
+		y: input_m2,
+		m: mergeFrameSpace.magnitudes,
+		cx: contourDisplay.x,
+		cy: contourDisplay.y,
+		cm: contourDisplay.m,
 	}
-
-	drawData = { x: input_m1, y: input_m2, m: mergeFrameSpace.magnitudes }
-
-
-	if (mode == 'cxy' || mode == 'xcy') {
-		//let contourBands = Math.round(Math.pow(fftSize/2, inparams.contourResolution));
-		let contourSmooth = 5;
-		cx = calcolaProfiloSpettrale(frame1.magnitudes, inparams.contourResolution);
-		cy = calcolaProfiloSpettrale(frame2.magnitudes, inparams.contourResolution);
-		if (!cm)
-			cm = new Float32Array(cx.length);
-		let mult;
-		if (mode == 'xcy') {
-			for (let i = 0; i < cx.length; i++) {
-				mult = cx[i] < .00001 ? 0 : Math.pow(cy[i] / cx[i], inparams.mergeMix);
-				//if (mult > 1) mult = Math.pow(mult, .5);
-				cm[i] = cx[i] * mult;
-			}
-		}
-		else {
-			for (let i = 0; i < cx.length; i++) {
-				mult = cy[i] < .00001 ? 0 : Math.pow(cx[i] / cy[i], 1 - inparams.mergeMix);
-				//if (mult > 1) mult = Math.pow(mult, .5);
-				cm[i] = cy[i] * mult;
-			}
-		}
-		drawData.cx = cx;
-		drawData.cy = cy;
-		drawData.cm = cm;
-
-
-	}
-
-
-	for (let i = 0; i < len; i++) {
-		let m1 = input_m1[i];
-		let m2 = input_m2[i];
-		let dph1 = frame1.phaseDeviation[i];
-		let dph2 = frame2.phaseDeviation[i];
-		if (mode == 'mix') {
-			magnitudes[i] = m1 * (1 - mix) + m2 * mix;
-		}
-		else if (mode == 'diff') {
-			magnitudes[i] = Math.abs(m1 * (1 - mix) - m2 * mix);
-		}
-		else if (mode == 'min') {
-			magnitudes[i] = Math.min(m1 * (1 - mix), m2 * mix);
-		}
-		else if (mode == 'max') {
-			magnitudes[i] = Math.max(m1 * (1 - mix), m2 * mix);
-		}
-		else if (mode == 'mul') {
-			magnitudes[i] = Math.pow(m1, 1 - mix) * Math.pow(m2, mix);
-		}
-		else if (mode == 'xcy') {
-			magnitudes[i] = cx[i] < .00001 ? m1 : m1 * cm[i] / cx[i];
-		}
-		else if (mode == 'cxy') {
-			magnitudes[i] = cy[i] < .00001 ? m2 : m2 * cm[i] / cy[i];
-		}
-
-		if (phmode == PHMODEMIX) {
-			let deltadelta = normalize(dph2 - dph1);
-			let delta = (m1 + m2 != 0) ? dph1 + (deltadelta * m2 / (m1 + m2)) : dph1;
-			phaseDeviation[i] = normalize(delta);
-		}
-
-		else if (phmode == PHMODEX)
-			phaseDeviation[i] = dph1;
-		else if (phmode == PHMODEY)
-			phaseDeviation[i] = dph2;
-	}
-
 	return mergeFrameSpace;
-}
-
-let derivateBuffers = {};
-function derivate(buffer, tag) {
-	if (!derivateBuffers[tag])
-		derivateBuffers[tag] = [buffer.slice(), new Float32Array(buffer.length)];
-	let [value, delta] = derivateBuffers[tag];
-	for (let i = 0; i < buffer.length; i++) {
-		delta[i] = Math.abs(buffer[i] - value[i]);
-		value[i] = buffer[i];
-	}
-	return delta;
 }
 
 function mixcep(ax, ay) {

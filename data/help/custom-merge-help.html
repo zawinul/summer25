@@ -1,0 +1,72 @@
+<div class="paper">
+<h1>Custom combine</h1>
+<p>I tre scriptlet fondono lo spettro di X e quello di Y in un unico spettro,
+frame per frame. Formano un blocco unico: si provano e si salvano insieme.</p>
+
+<h2>Quando gira ciascuno</h2>
+<table>
+	<thead><tr><th>scriptlet</th><th>quando</th><th>a cosa serve</th></tr></thead>
+	<tbody>
+		<tr><td><b>init</b></td><td>una volta, all'applicazione</td><td>azzerare lo stato in <code>mem</code></td></tr>
+		<tr><td><b>onChange</b></td><td>a ogni movimento di mix / p1..p8</td><td>ricalcolare i coefficienti</td></tr>
+		<tr><td><b>process</b></td><td>per ogni frame di analisi</td><td>produrre lo spettro fuso</td></tr>
+	</tbody>
+</table>
+
+<h2>Cosa hai in mano</h2>
+<table>
+	<tbody>
+		<tr><td><code>sx</code>, <code>sy</code></td><td>array di <code>nbands</code> oggetti <code>{ f, a }</code>, uno per banda: <code>f</code> = frequenza reale della banda, <code>a</code> = ampiezza. Riusati fra i frame.</td></tr>
+		<tr><td><code>nbands</code></td><td>numero di bande (met&agrave; della FFT)</td></tr>
+		<tr><td><code>sampleRate</code></td><td>campioni al secondo</td></tr>
+		<tr><td><code>mix</code></td><td>il cursore mix X/Y, da 0 a 1 (alias <code>merge</code>)</td></tr>
+		<tr><td><code>p1</code> … <code>p8</code></td><td>gli otto cursori nella modale, da 0 a 1, salvati col preset</td></tr>
+		<tr><td><code>mousex</code>, <code>mousey</code></td><td>la posizione corrente sul pad, da 0 a 1</td></tr>
+		<tr><td><code>t</code>, <code>count</code></td><td>millisecondi e frame dall'avvio</td></tr>
+		<tr><td><code>mem</code></td><td>oggetto libero che sopravvive fra una chiamata e l'altra</td></tr>
+		<tr><td><code>randomizer(seed)</code></td><td>ritorna una funzione <code>x =&gt; [0,1)</code> deterministica</td></tr>
+		<tr><td><code>contour(spectrum, resolution)</code></td><td>inviluppo delle ampiezze di uno spettro (<code>sx</code> o <code>sy</code>): ritorna una <b>funzione</b> <code>freq =&gt; ampiezza</code> che interpola il profilo, campionato a punti equispaziati in semitoni (non in Hz). <code>resolution</code> da 0 (pochi punti, mosse ampie) a 1 (un punto per banda circa). Vedi il preset <i>X * contour(Y)</i>.</td></tr>
+		<tr><td><code>contourDisplay</code></td><td>oggetto <code>{ x, y, m }</code>, di default <code>null</code>: <b>process</b> puo' assegnare a ciascun campo una funzione di <code>contour</code> per disegnarla nei meter di X, Y e merged. Azzerato a ogni frame prima di <b>process</b>: chi non la riassegna quel frame resta senza curva.</td></tr>
+		<tr><td><code>hzToKey(hz)</code>, <code>keyToHz(key)</code></td><td>conversione Hz &lt;-&gt; numero di nota MIDI (69 = A4 = 440 Hz), es. <code>hzToKey(440) === 69</code></td></tr>
+		<tr><td><code>clamp(v,lo,hi)</code>, <code>lerp(a,b,t)</code></td><td>utilit&agrave;</td></tr>
+	</tbody>
+</table>
+
+<p><b>process</b> deve ritornare <b>un array di <code>{ f, a }</code></b>, di lunghezza
+libera. In ricostruzione ogni <code>{ f, a }</code> viene ributtato nella banda pi&ugrave;
+vicina: le ampiezze della stessa banda si sommano, la frequenza della banda &egrave;
+la media delle frequenze pesata per l'ampiezza gi&agrave; accumulata. Le voci con
+<code>a &le; 0</code> vengono ignorate.</p>
+
+<p>I cursori <code>p1</code>…<code>p8</code> si regolano qui nella modale: ogni
+movimento rilancia <b>onChange</b>. Fanno parte del preset, quindi ognuno riapre
+con le sue posizioni.</p>
+
+<p><b>init</b> puo' rinominare la label sotto al cursore assegnando
+<code>paramNames.p1</code> … <code>paramNames.p8</code> (es.
+<code>paramNames.p1 = 'res';</code>): un parametro non toccato mostra
+<code>p1</code>…<code>p8</code>. Cambia solo la label - <b>onChange</b> e
+<b>process</b> continuano a vedere il parametro come <code>p1</code>…<code>p8</code>.
+Per leggibilita' conviene far iniziare lo scriptlet con una riga come
+<code>const res = p1;</code>.</p>
+
+<h2>Attenzione</h2>
+<p><b>process</b> gira una volta per frame di analisi: tienilo snello, e sposta in
+<b>onChange</b> ogni calcolo che dipende solo dai parametri. Se lo script solleva un
+errore mentre suona, il merge custom si spegne da solo e si torna al crossfade
+di default.</p>
+
+<h2>Comandi</h2>
+<p><kbd>Ctrl</kbd>+<kbd>Enter</kbd> prova &middot; <kbd>Ctrl</kbd>+<kbd>S</kbd> salva &middot;
+<kbd>F1</kbd> questo help &middot; <kbd>Esc</kbd> chiude.</p>
+<p>Dopo <i>Try</i> il codice gira in prova: la barra mostra <b>OK</b> e <b>Not OK</b>
+al posto di Save / Save as / Close. <b>OK</b> conferma; <b>Not OK</b> (o <kbd>Esc</kbd>)
+rimette in onda il codice di prima rifacendo girare init e onChange, lasciando
+intatto il testo nell'editor. Un errore durante la prova vale come <b>Not OK</b>.</p>
+
+<h2>I due gruppi di preset</h2>
+<p>La lista distingue <b>library</b>, i preset proposti che arrivano da
+<code>data/presets/sample-custom.txt</code> e sono di sola lettura, da <b>user</b>, i tuoi, che
+vivono nel browser (localStorage). Partendo da un preset di libreria il pulsante
+<i>Save</i> resta spento: usa <i>Save as</i> per farne una copia tua.</p>
+</div>

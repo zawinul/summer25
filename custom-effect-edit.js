@@ -8,11 +8,17 @@
 
 	Catena: il worklet compila gli scriptlet in custom-effect.js e risponde con
 	l'esito, che l'editor mostra nel suo pannello output.
+
+	Il <select id="effect-preset"> nel pannello principale ("Audio process"),
+	stesso pattern del <select id="merge-mode"> di custom-merge-edit.js: libreria
+	(data/presets/effect-presets.json) + preset utente, applicati subito alla selezione, senza
+	Try/OK - v. _fillModeSelect / _onModeSelect piu' sotto.
 */
 
 let customEffectEdit = (function () {
 
-	const LIBRARY_URL = 'effect-presets.json';			// preset proposti, sola lettura
+	const LIBRARY_URL = 'data/presets/effect-presets.json';			// preset proposti, sola lettura
+	const HELP_URL = 'data/help/custom-effect-help.html?a=' + Date.now();	// help on line, letto via fetch
 	const STORE_KEY = 'summer25-custom-effects';		// libreria dell'utente, localStorage
 	const CURRENT_KEY = 'summer25-custom-effect';		// ultimo script in lavorazione
 	const REPLY_TIMEOUT = 3000;
@@ -39,20 +45,20 @@ let customEffectEdit = (function () {
 		scripts: {
 			init: '',
 			onChange: '',
-			process: 'return [left, right];'
+			process: 'return [sample * wleft, sample * wright];'
 		},
-		params: {}
+		params: {},
+		paramNames: {}
 	};
 
 	let pending = {};									// id richiesta -> resolve
 	let nextId = 1;
-	let activeName = '';
 	let runningScripts = null;							// scriptlet confermati in onda (null = effetto di default)
-	let runningName = '';
 	let runningParams = _defaultParams();				// valori dei cursori confermati in onda
 	let effectParams = _defaultParams();					// valori correnti mandati al worklet
 	let lastUx = null;									// ultime ux/uy spinte al worklet
 	let lastUy = null;
+	let modeSelectPresets = { library: [], user: [] };	// libreria dei preset per il <select> "Effect"
 
 	function _defaultParams() {
 		const o = {};
@@ -82,13 +88,15 @@ let customEffectEdit = (function () {
 		console.log(...pars);
 	}
 
-	function init() {
+	async function init() {
 		$('.do-custom-effect-edit').on('click', open);
 		// il solo controllo dell'app che gli scriptlet vedono e' il pan: gli 8
 		// parametri utente vivono nella modale di edit
 		$par('pan').on('input change', sendParams);
 		effectParams = _mergeParams(_loadCurrent().params);
-		_showActive();
+		$par('effect-preset').on('change', _onModeSelect);
+		modeSelectPresets = await _loadModeSelectPresets();
+		_fillModeSelect();
 	}
 
 	function open() {
@@ -103,7 +111,7 @@ let customEffectEdit = (function () {
 				libraryUrl: LIBRARY_URL,
 				user: _userPresets
 			},
-			help: HELP,
+			help: _loadHelp,
 			actions: {
 				try: _doTry,
 				commit: _doCommit,
@@ -127,9 +135,6 @@ let customEffectEdit = (function () {
 		if (d.type == 'custom-effect-result') {
 			const resolve = pending[d.id];
 			delete pending[d.id];
-			if (!d.ok)
-				activeName = '';
-			_showActive();
 			if (resolve)
 				resolve(d);
 			return;
@@ -137,8 +142,7 @@ let customEffectEdit = (function () {
 
 		if (d.type == 'custom-effect-error') {
 			log('errore a runtime nell\'effetto custom, torno all\'effetto di default', d.message);
-			activeName = '';
-			_showActive();
+			runningScripts = null;
 			if (codeEditor.isOpen())
 				codeEditor.showError(d, 'Effect');
 		}
@@ -189,7 +193,7 @@ let customEffectEdit = (function () {
 	// cambiano -> fanno girare onChange; cx/cy (posizione col motion) sul canale
 	// custom-effect-motion -> non lo fanno. Silenziosa se non c'e' un effetto.
 	function sendMotion(outStatus) {
-		if (!vocoderOscillatorNode || (!activeName && !runningScripts))
+		if (!vocoderOscillatorNode || !runningScripts)
 			return;
 
 		const ux = $parval('targetx');
@@ -217,10 +221,6 @@ let customEffectEdit = (function () {
 		sendParams();
 	}
 
-	function _showActive() {
-		$('#custom-effect-value').text(activeName || '-');
-	}
-
 	// ------------------------------------------------- azioni dell'editor
 
 	function _cloneScripts(s) {
@@ -234,8 +234,9 @@ let customEffectEdit = (function () {
 		effectParams = _mergeParams(doc.params);
 		const res = await _apply(doc.scripts);
 		if (res.ok) {
-			activeName = doc.name || 'custom';
-			_showActive();
+			// init puo' aver rinominato p1..p8: si ricorda il nome risolto insieme
+			// al resto del documento, cosi' riapre gia' con le label giuste
+			doc.paramNames = res.paramNames || doc.paramNames;
 			_saveCurrent(doc);
 		}
 		return res;
@@ -245,10 +246,7 @@ let customEffectEdit = (function () {
 	function _doCommit(doc) {
 		runningScripts = _cloneScripts(doc.scripts);
 		runningParams = _mergeParams(doc.params);
-		runningName = doc.name || 'custom';
 		effectParams = _mergeParams(doc.params);
-		activeName = runningName;
-		_showActive();
 		_saveCurrent(doc);
 		return { ok: true };
 	}
@@ -259,15 +257,10 @@ let customEffectEdit = (function () {
 		if (!runningScripts) {
 			if (vocoderOscillatorNode)
 				vocoderOscillatorNode.port.postMessage({ type: 'custom-effect-off' });
-			activeName = '';
-			_showActive();
 			return { ok: true };
 		}
 		effectParams = Object.assign({}, runningParams);
-		const res = await _apply(runningScripts);
-		activeName = res.ok ? runningName : '';
-		_showActive();
-		return res;
+		return _apply(runningScripts);
 	}
 
 	async function _doSave(doc) {
@@ -314,7 +307,8 @@ let customEffectEdit = (function () {
 				description: doc.description || '',
 				kind: 'user',
 				scripts: doc.scripts,
-				params: _mergeParams(doc.params)
+				params: _mergeParams(doc.params),
+				paramNames: doc.paramNames || {}
 			};
 			localStorage.setItem(STORE_KEY, JSON.stringify(store));
 			_saveCurrent(store[name]);
@@ -322,9 +316,7 @@ let customEffectEdit = (function () {
 			runningScripts = _cloneScripts(doc.scripts);
 			runningParams = _mergeParams(doc.params);
 			effectParams = _mergeParams(doc.params);
-			runningName = name;
-			activeName = name;
-			_showActive();
+			_refreshModeSelect(name); // no await: non blocca l'esito del salvataggio
 			return { ok: true };
 		}
 		catch (e) {
@@ -351,7 +343,8 @@ let customEffectEdit = (function () {
 				description: doc.description || '',
 				kind: doc.kind || 'user',
 				scripts: doc.scripts,
-				params: _mergeParams(doc.params)
+				params: _mergeParams(doc.params),
+				paramNames: doc.paramNames || {}
 			}));
 		}
 		catch (e) {
@@ -367,72 +360,127 @@ let customEffectEdit = (function () {
 			description: store[name].description || '',
 			kind: 'user',
 			scripts: store[name].scripts,
-			params: store[name].params || {}
+			params: store[name].params || {},
+			paramNames: store[name].paramNames || {}
 		}));
+	}
+
+	/*
+		Libreria di sola lettura: data/presets/effect-presets.json, gia' nella forma
+		{ name, description, scripts }.
+	*/
+	async function _libraryPresets() {
+		try {
+			const res = await fetch(LIBRARY_URL);
+			const list = await res.json();
+			return list.map(p => ({
+				name: p.name,
+				description: p.description || '',
+				kind: 'library',
+				scripts: _cloneScripts(p.scripts)
+			}));
+		}
+		catch (e) {
+			log('libreria dei preset non letta', e);
+			return [];
+		}
+	}
+
+	// --------------------------------------- selettore "Effect"
+
+	/*
+		Il <select id="effect-preset"> nel pannello principale: stessa libreria +
+		preset utente della modale, ma applicati subito, senza Try/OK.
+	*/
+	async function _loadModeSelectPresets() {
+		const library = await _libraryPresets();
+		const user = _userPresets();
+		return { library, user };
+	}
+
+	function _fillModeSelect() {
+		const select = $par('effect-preset');
+		const selected = select.val();
+
+		select.empty();
+		for (let kind of ['library', 'user']) {
+			const list = modeSelectPresets[kind];
+			if (!list.length)
+				continue;
+			const group = $('<optgroup></optgroup>').attr('label', kind).appendTo(select);
+			for (let p of list)
+				$('<option></option>').attr('value', p.name).text(p.name).appendTo(group);
+		}
+		if (selected)
+			select.val(selected);
+	}
+
+	function _findModePreset(name) {
+		return modeSelectPresets.library.find(p => p.name == name)
+			|| modeSelectPresets.user.find(p => p.name == name);
+	}
+
+	// applica un preset e lo mette subito in onda: a differenza di Try/OK
+	// nella modale, qui non c'e' conferma - selezionare e' gia' la conferma
+	async function _applyModePreset(preset) {
+		const doc = {
+			name: preset.name || '',
+			description: preset.description || '',
+			kind: preset.kind,
+			scripts: _cloneScripts(preset.scripts),
+			params: preset.params || {},
+			paramNames: preset.paramNames || {}
+		};
+		effectParams = _mergeParams(doc.params);
+		const res = await _apply(doc.scripts);
+		if (res.ok) {
+			doc.paramNames = res.paramNames || doc.paramNames;
+			runningScripts = _cloneScripts(doc.scripts);
+			runningParams = effectParams;
+			_saveCurrent(doc);
+		}
+		else if (codeEditor.isOpen())
+			codeEditor.showError(res, 'Effect');
+		return res;
+	}
+
+	async function _onModeSelect() {
+		const name = $par('effect-preset').val();
+		if (!name)
+			return;
+		const preset = _findModePreset(name);
+		if (!preset)
+			return;
+		const res = await _applyModePreset(preset);
+		if (!res.ok)
+			log(`preset "${name}" non applicato`, res.message);
+	}
+
+	// la libreria dell'utente cambia sotto i piedi a ogni salvataggio dalla
+	// modale: la si rilegge e si riseleziona il preset appena salvato
+	async function _refreshModeSelect(selectName) {
+		modeSelectPresets = await _loadModeSelectPresets();
+		_fillModeSelect();
+		if (selectName)
+			$par('effect-preset').val(selectName);
 	}
 
 	// -------------------------------------------------------------- help
 
-	const HELP = `
-		<h1>Custom audio effect</h1>
-		<p>I tre scriptlet lavorano sull'uscita stereo del vocoder, dopo il pan e prima
-		del delay. Formano un blocco unico: si provano e si salvano insieme.</p>
-
-		<h2>Quando gira ciascuno</h2>
-		<table>
-			<thead><tr><th>scriptlet</th><th>quando</th><th>a cosa serve</th></tr></thead>
-			<tbody>
-				<tr><td><b>init</b></td><td>una volta, all'applicazione</td><td>azzerare lo stato in <code>mem</code></td></tr>
-				<tr><td><b>onChange</b></td><td>a ogni movimento dei parametri</td><td>ricalcolare i coefficienti</td></tr>
-				<tr><td><b>process</b></td><td>per ogni campione</td><td>produrre il suono</td></tr>
-			</tbody>
-		</table>
-
-		<h2>Cosa hai in mano</h2>
-		<table>
-			<tbody>
-				<tr><td><code>left</code>, <code>right</code></td><td>il campione in ingresso, solo in <b>process</b></td></tr>
-				<tr><td><code>t</code></td><td>indice del campione dall'avvio, solo in <b>process</b></td></tr>
-				<tr><td><code>mem</code></td><td>oggetto libero che sopravvive fra una chiamata e l'altra</td></tr>
-				<tr><td><code>sampleRate</code></td><td>campioni al secondo</td></tr>
-				<tr><td><code>pan</code></td><td>il cursore Pan, da 0 a 1</td></tr>
-				<tr><td><code>p1</code> … <code>p8</code></td><td>gli otto cursori sotto agli editor, da 0 a 1, salvati con l'effetto</td></tr>
-				<tr><td><code>ux</code>, <code>uy</code></td><td>dove punta l'utente nella drag area, da 0 a 1 — un loro cambiamento rilancia <b>onChange</b></td></tr>
-				<tr><td><code>cx</code>, <code>cy</code></td><td>la posizione corrente col <i>motion</i> applicato, da 0 a 1 — cambia di continuo ma <b>non</b> rilancia onChange, leggila in <b>process</b></td></tr>
-				<tr><td><code>hzToKey(hz)</code>, <code>keyToHz(key)</code></td><td>conversione Hz &lt;-&gt; numero di nota MIDI (69 = A4 = 440 Hz), es. <code>hzToKey(440) === 69</code></td></tr>
-			</tbody>
-		</table>
-
-		<p>I cursori <code>p1</code>…<code>p8</code> sono indipendenti dai <i>custom value</i>
-		del pannello combine: si regolano qui nella modale e ogni movimento rilancia
-		<b>onChange</b>. Fanno parte del preset, quindi ognuno riapre con le sue posizioni.</p>
-
-		<p><b>process</b> deve ritornare <code>[left, right]</code>, due numeri finiti.
-		E' l'unico obbligo: senza quello lo script viene rifiutato.</p>
-
-		<h2>Attenzione</h2>
-		<p><b>process</b> viene chiamato decine di migliaia di volte al secondo sul thread
-		audio: tienilo corto, e sposta in <b>onChange</b> ogni calcolo che dipende solo dai
-		parametri. Se lo script solleva un errore mentre suona, l'effetto custom si spegne
-		da solo e il suono torna a passare pulito.</p>
-
-		<h2>Comandi</h2>
-		<p><kbd>Ctrl</kbd>+<kbd>Enter</kbd> prova · <kbd>Ctrl</kbd>+<kbd>S</kbd> salva ·
-		<kbd>F1</kbd> questo help · <kbd>Esc</kbd> chiude.</p>
-		<p>Dopo <i>Try</i> il codice gira in prova: la barra mostra <b>OK</b> e <b>Not OK</b>
-		al posto di Save / Save as / Close. <b>OK</b> conferma; <b>Not OK</b> (o <kbd>Esc</kbd>)
-		rimette in onda il codice di prima rifacendo girare init e onChange, lasciando
-		intatto il testo nell'editor. Un errore durante la prova vale come <b>Not OK</b>.</p>
-		<p>Salvare comporta una prova: quello che non compila non viene salvato. Un
-		attimo prima del salvataggio puoi rivedere il commento associato.</p>
-
-		<h2>I due gruppi di preset</h2>
-		<p>La lista distingue <b>library</b>, i preset proposti, che arrivano dal file
-		<code>effect-presets.json</code> e sono di sola lettura, da <b>user</b>, i tuoi,
-		che vivono nel browser (localStorage). Partendo da un preset di libreria il
-		pulsante <i>Save</i> resta spento: usa <i>Save as</i> per farne una copia tua,
-		che da quel momento potrai risalvare quante volte vuoi.</p>
-	`;
+	// testo in data/help/custom-effect-help.html; codeEditor accetta 'help' anche come
+	// funzione (pure async) che lo produce
+	async function _loadHelp() {
+		try {
+			const res = await fetch(HELP_URL);
+			if (!res.ok)
+				throw new Error(`${res.status} ${res.statusText}`);
+			return await res.text();
+		}
+		catch (e) {
+			log('help on line non letto da', HELP_URL, e);
+			return '';
+		}
+	}
 
 	return {
 		init,
