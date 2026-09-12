@@ -27,8 +27,8 @@ This is not optional. The `set-status` handler (`vocoder.js:577`) coerces each i
 
 Depending on where the control lives:
 
-- **Motion control:** nothing to write. `updateMotionParams` (`mousepad.js:274`) reads every `.motion-controls [par]` and posts them. Confirm the control really is inside that container.
-- **Effects control:** add explicit handling in `updateEffectsParams` (`mousepad.js:678`) — read with `$parval`, apply it to the relevant audio node, and include it in the `set-status` post if the worker needs it.
+- **Motion control:** nothing to write. `updateMotionParams` (`pad-model.js:76`) reads every `.motion-controls [par]` and posts them. Confirm the control really is inside that container.
+- **Effects control:** add explicit handling in `updateEffectsParams` (`pad-model.js:164`) — read with `$parval`, apply it to the relevant audio node, and include it in the `set-status` post if the worker needs it.
 - **Merge mix:** add it to the destructured payload in `onMergeMixChange` (`model.js:249`). A new custom-merge scriptlet parameter instead goes through `custom-merge-edit.js`'s p1..p8 (`PARAM_NAMES`), not through `inparams`.
 
 `sendAllParameters` (`model.js:162`) is the fan-out called after preset load; it delegates to the functions above, so correct placement means it is already covered.

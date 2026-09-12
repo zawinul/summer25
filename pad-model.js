@@ -1,0 +1,240 @@
+// pad-model — stato e logica d'interazione del pad XY: drag/target, e il
+// fan-out dei parametri motion/effects verso il worker/worklet e la reverb.
+// Il disegno sui canvas e il wiring di DOM/tastiera/puntatore sono in
+// pad-view.js (esposto come "mousepad", nome pubblico invariato). I due
+// file si scambiano le poche chiamate necessarie tramite le rispettive API
+// pubbliche (padModel.xxx / mousepad.xxx); lo stato toccato da entrambi
+// (curstatus, dragging, padStatus, la geometria del pad) resta una variabile
+// globale condivisa, come gia' oggi per waveX/isSuspended fra model.js e
+// view.js.
+
+// Snapshot of the current pointer and keyboard state
+let curstatus = {
+	x: 0,
+	y: 0,
+	left: false,     // left mouse button held
+	right: false,    // right mouse button held
+	center: false,   // center mouse button held
+	where: 'out',    // 'in' | 'left' | 'top' | 'out'
+	shift: false,
+	control: false,
+	alt: false,
+	meta: false,
+	inputType: 'mouse'
+}
+
+// True while the user is actively dragging the cursor
+let dragging = false;
+
+// Public pad state exposed via getStatus/setStatus
+const padStatus = {
+	mode: 'drag',
+	lum: .5,
+	cont: 4,
+	xrange: [0, 1],
+	yrange: [0, 1],
+	mousex: undefined, mousey: undefined,
+	mx: 0,
+	my: 0,
+	speedx: 0,
+	speedy: 0,
+	amp: 0, //dB
+	mix: .5,
+}
+
+// Rectangular regions for the top ruler, left ruler, and main pad area
+// (computed by pad-view's reposition(), read here to translate pointer
+// position into a normalised 0-1 target).
+let topband;
+let leftband;
+let space;
+
+padModel = (function () {
+
+	// Copy curstatus into oldstatus so the next event can detect changes
+	const savestatus = () => Object.assign(oldstatus, curstatus);
+	// Previous status snapshot, used to detect what actually changed
+	let oldstatus = {};
+
+	// Compare curstatus against oldstatus and call update() only when something changed.
+	function checkStatusChange() {
+		let needsUpdate = false;
+		for (var k in curstatus) {
+			if (curstatus[k] != oldstatus[k]) {
+				needsUpdate = true;
+				break;
+			}
+		}
+		if (needsUpdate) {
+			update();
+			savestatus();
+			mousepad.debugStatus();
+		}
+	}
+
+	// Read all motion-control [par] inputs and send them to the audio worker.
+	function updateMotionParams() {
+		let params = $('.motion-controls [par]').toArray().map(x => $(x).attr('par'));
+		let data = {};
+		for (let par of params) {
+			let val = $parval(par);
+			data[par] = val;
+		}
+		vocoderWorker.postMessage({ type: 'set-status', data })
+	}
+
+	// Programmatically move the cursor to a normalised (0-1) XY position.
+	function setTarget(targetX, targetY) {
+		curstatus.x = space.left + targetX * space.width;
+		curstatus.y = space.bottom - targetY * space.height;
+		forcePosition();
+	}
+
+	// Main interaction handler: interprets the current curstatus and decides
+	// what to send to the audio worker (drag target, force-move, etc.).
+	function update(force) {
+		let mode = curstatus.mode;
+
+		if (dragging) {
+			let targetx = (curstatus.x - space.left) / space.width;
+			let targety = -(curstatus.y - space.bottom) / space.height;
+			$par('targetx').val(targetx);
+			$par('targety').val(targety);
+			if (!curstatus.left)
+				dragging = false;
+			vocoderWorker.postMessage({ type: 'set-status', data: { targetx, targety, dragging } });
+			return;
+		}
+
+		if (curstatus.where == 'in') {
+			if (mode == 'drag') {
+				if (curstatus.shift) {
+					mousepad.setMode('motion_temp');
+				}
+				let act = curstatus.left || (curstatus.inputType == 'touch');
+				if (act && !curstatus.shift) {
+					dragging = true;
+					let targetx = (curstatus.x - space.left) / space.width;
+					let targety = -(curstatus.y - space.bottom) / space.height;
+					$par('targetx').val(targetx);
+					$par('targety').val(targety);
+					let data = { targetx, targety, dragging };
+					if (curstatus.control) {
+						data.forcex = true;
+						data.forcey = true;
+					}
+					vocoderWorker.postMessage({ type: 'set-status', data })
+					mousepad.clearInfo();
+				}
+				else {
+					dragging = false;
+					vocoderWorker.postMessage({ type: 'set-status', data: { dragging } })
+				}
+			}
+		}
+
+		if (curstatus.where == 'left' && curstatus.left && !oldstatus.left) {
+			let targety = -(curstatus.y - space.bottom) / space.height;
+			vocoderWorker.postMessage({ type: 'set-status', data: { targety, forcey: true } })
+			console.log('just clicked on left');
+		}
+
+
+		if (curstatus.where == 'top' && curstatus.left && !oldstatus.left) {
+			let targetx = (curstatus.x - space.left) / space.width;
+			vocoderWorker.postMessage({ type: 'set-status', data: { targetx, forcex: true } })
+			console.log('just clicked on top ' + targetx);
+		}
+		if (mode == 'motion_temp') {
+			if (!curstatus.shift) {
+				mousepad.setMode('drag');
+			}
+		}
+	}
+
+	// Instantly snap the oscillator to the position stored in the targetx/targety params.
+	function forcePosition() {
+		let targetx = $parval('targetx');
+		let targety = $parval('targety');
+		vocoderWorker.postMessage({ type: 'set-status', data: { targetx, targety, dragging: false, forcex: true, forcey: true } });
+	}
+
+	// Read all effects controls and apply their values to the reverb and delay nodes,
+	// then inform the audio worker of transpose settings.
+	function updateEffectsParams() {
+
+		const revDryWet = $parval("revsend") - 0;
+		let balance = revDryWet <= -35.5 ? 0 : dbToAmplitude(revDryWet);
+		if (!$parval('enable-reverb'))
+			balance = 0;
+		reverb.setDryWet(balance);
+		$('#reverb-value').text(revDryWet <= -35.5 ? '-' : revDryWet.toFixed(0) + ' dB');
+
+		let revTypeName = $('[par="revtype"]').val();
+		if (revTypeName != updateEffectsParams.revTypeName) {
+			updateEffectsParams.revTypeName = revTypeName;
+			reverb.loadIR(revTypeName);
+		}
+
+
+
+		let ldelay = delayLengthRescale($parval("ldelay"));
+		let rdelay = delayLengthRescale($parval("rdelay"));
+		let feedback = $parval("feedback");
+		let pingpong = $parval("pingpong");
+		let lopass = $parval("lopass");
+		let mix = $parval("delmix");
+		let pan = $parval("pan");
+		if (!$parval("enable-delay"))
+			mix = 0;
+
+		$('#left-delay-value').text(ldelay.toFixed(3) + ' ms');
+		$('#right-delay-value').text(rdelay.toFixed(3) + ' ms');
+		$('#delay-feedback-value').text(feedback.toFixed(3) + ' %');
+		$('#delay-pingpong-value').text(pingpong.toFixed(3) + ' %');
+		$('#delay-lopass-value').text(alphaToCutoff(lopass).toFixed(1) + ' Hz');
+		$('#delay-mix-value').text(mix.toFixed(3) + ' %');
+
+		$('#transpose-x-value').text($parval('transposeX'));
+		$('#transpose-y-value').text($parval('transposeY'));
+		$('#transpose-m-value').text($parval('transposeM'));
+		$('#pan-value').text(`L ${Math.round((1 - pan) * 100)}% / R ${Math.round(pan * 100)}%`);
+		vocoderOscillatorNode.port.postMessage({
+			type: 'set-delay', value: {
+				ldelay,
+				rdelay,
+				feedback,
+				lopass,
+				pingpong,
+				mix,
+			}
+		});
+
+		vocoderOscillatorNode.port.postMessage({
+			type: 'set', value: {
+				altro: .123
+			}
+		});
+
+		vocoderWorker.postMessage({
+			type: 'set-status', data: {
+				transposeX: $parval('transposeX'),
+				transposeY: $parval('transposeY'),
+				transposeM: $parval('transposeM'),
+			}
+		});
+	}
+
+	return {
+		update,
+		checkStatusChange,
+		savestatus,
+		setTarget,
+		forcePosition,
+		updateMotionParams,
+		updateEffectsParams,
+		getStatus: () => padStatus,
+		setStatus: x => Object.assign(padStatus, x),
+	}
+
+})();
