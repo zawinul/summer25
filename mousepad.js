@@ -70,7 +70,7 @@ mousepad = (function () {
 		if (!_mode)
 			return;
 
-		if (_mode == 'drag' && !isSuspended && !player) {
+		if (_mode == 'drag' && !isSuspended) {
 			if (showInfoCount++ < 5)
 				showInfo(dragInfo, true);
 		}
@@ -166,11 +166,6 @@ mousepad = (function () {
 		// Handle all mouse/pointer events to update curstatus and drive update()
 		$(document).on("mousemove  click pointerdown pointermove pointercancel pointerup pointerout", function (evt) {
 			// console.log(`Mouse or pointer event: ${evt.type}`);
-
-			if (player && !presetListPage && mode == 'drag') {
-				evt.preventDefault();
-				evt.stopPropagation();
-			}
 
 			let where = 'out';
 			let canvas = canvases.wave.jc;

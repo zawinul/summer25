@@ -210,10 +210,6 @@ button.padmode.padmode.on {
 [mode="motion"] .panel .canvas-container canvas.dynamic.wave {
   opacity: 0.2;
 }
-.player[mode="drag"] .panel .canvas-container canvas.dynamic {
-  border: 0;
-  touch-action: none;
-}
 .panel .canvas-container canvas.dynamic.spectre {
   border: 2px solid red;
   z-index: 301;
@@ -516,37 +512,6 @@ kbd {
   }
 }
 body#the-body.fullscreen .no-fullscreen {
-  display: none;
-}
-body#the-body.player {
-  width: 100vw;
-  overflow: hidden;
-  height: 100vh;
-  max-width: 100vw;
-  max-height: 100vh;
-}
-body#the-body.player canvas.info {
-  display: none;
-}
-body#the-body.player.vertical {
-  display: block;
-  flex-direction: column;
-}
-body#the-body.player .no-fullscreen {
-  display: none;
-}
-.preset-list {
-  display: block;
-  position: absolute;
-  left: 0;
-  top: 0;
-  background-color: white;
-  width: 100%;
-  height: 100%;
-  z-index: 999;
-  padding: 10px;
-}
-.preset-list.hidden {
   display: none;
 }
 .custom-script-frame {

@@ -16,6 +16,12 @@ There are no tests and no formatter. `common.js` has one ad-hoc self-check, `tes
 
 `data/presets/`, `data/waves/`, `ir/` and `old/` are gitignored but **required at runtime** — a fresh clone cannot run without them. `data/waves/makelist.js` regenerates the wave list via Node.
 
+## UI shell and situations
+
+`index.html` is an empty shell (just `<head>` + a single `<script src="app-shell.js">`). `app-shell.js` decides which "situation" to run — currently `desktop` (today's full UI) or `mobile` (preset list, then a reduced player: drag pad + pause + volume) — from `?view=desktop|mobile` in the query string, falling back to a `pointer: coarse` + viewport-width guess. It then fetches that situation's HTML fragment from `situations/<name>/`, injects it into `<body>`, links its CSS, and loads the same script set (`main.js`, `mousepad.js`, …) dynamically in order before calling `window.mainInit()` (main.js exposes `init` this way instead of `$(() => init())`, since with dynamic script loading `document.readyState` can already be `'complete'` by the time main.js runs).
+
+There is no model/view split yet: both situations currently load the same `situations/desktop/view.html` DOM (main.js/mousepad.js need it), and `mobile` differs only by an added stylesheet (`situations/mobile/style.css`, hides everything but the drag pad/pause/volume) plus a small `situations/mobile/mobile.js` that shows a preset-list overlay when no `?preset=` is present. Choosing a preset there does a full reload to `?view=mobile&preset=<name>`. `style.less`/`style.css` live under `situations/desktop/` now, not at the repo root.
+
 ## Three execution contexts
 
 The same DSP code is spread across three isolated contexts, and this is the main source of bugs:

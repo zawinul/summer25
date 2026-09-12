@@ -16,9 +16,7 @@ let presetName;
 let isSuspended = true;
 let demoWaves;
 // let fullscreen = false;
-let player = false;
 let vertical = window.innerHeight > window.innerWidth;
-let presetListPage = false;
 let recorder;
 let reverb;
 let spectralData;
@@ -223,10 +221,6 @@ const urlParams = getUrlParams();
 			let lang = $(this).attr('lang');
 			content.attr('lang', lang);
 		});
-		if (urlParams.player != undefined) {
-			$('body').addClass('player');
-			player = true;
-		}
 		onResize();
 		if (urlParams.preset) {
 			async function f() {
@@ -238,8 +232,6 @@ const urlParams = getUrlParams();
 			};
 			f(); // no await
 		}
-		if (urlParams.presetlist != undefined || (urlParams.player != undefined && urlParams.preset === undefined))
-			showPresetList();
 
 		$('#btn-rec').on('click', toggleRecording);
 
@@ -753,28 +745,6 @@ const urlParams = getUrlParams();
 	}
 
 
-	async function showPresetList() {
-		presetListPage = true;
-		let presetlist = await fetch('data/presets/list.json');
-		presetlist = await presetlist.json();
-		let pl = $('.preset-list').show().removeClass('hidden');
-
-		for (let p of presetlist) {
-			let li = $('<li></li>').appendTo($('ul', pl));
-			let a = $(`<a name="${p.name}">${p.name}</a>`).appendTo(li);
-			const url = new URL(window.location.href);
-			url.searchParams.set('preset', p.name);
-			//url.searchParams.set('autoplay', '1');
-			url.searchParams.delete('presetlist');
-			a.attr('href', url.toString());
-		}
-		// let p = presetlist.find(x => x.name == name);
-		// if (!p)
-		// 	return;
-		// await loadPreset(url);
-	}
-
-
 	async function loadPreset(url) {
 		spinnerOn();
 		try {
@@ -1140,7 +1110,7 @@ const urlParams = getUrlParams();
 		})
 	}
 
-	$(() => init());
+	window.mainInit = init;
 
 })();
 
