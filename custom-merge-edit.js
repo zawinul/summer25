@@ -30,6 +30,16 @@ let customEdit = (function () {
 	const CURRENT_KEY = 'summer25-custom-merge';			// ultimo script in lavorazione
 	const REPLY_TIMEOUT = 3000;
 
+	// p1..p8 esposti al paramStore come 'merge.p1'..'merge.p8' (vedi
+	// param-architecture-plan.md, sezione "Cosa NON e' coperto"): un prefisso
+	// per non confondersi con gli altri nomi, che vivono nei controlli [par] e
+	// questi invece no. PARAM_STORE_SOURCE distingue i nostri stessi set (fatti
+	// per rispecchiare mergeParams) da quelli di un chiamante esterno, cosi'
+	// _onParamStoreChange non richiama setParam su un giro che ha gia' originato.
+	const PARAM_STORE_PREFIX = 'merge.';
+	const PARAM_STORE_SOURCE = 'custom-merge';
+	const NEUTRAL_PRESET_NAME = 'mix';		// preset di libreria neutro: crossfade X/Y, nessun effetto di p1..p8
+
 	// gli 8 parametri utente del merge: indipendenti dal cursore mix del
 	// pannello combine, vivono nella modale e vengono salvati col preset
 	const PARAM_NAMES = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
@@ -107,6 +117,26 @@ let customEdit = (function () {
 		$par('merge-mode').on('change', _onModeSelect);
 		modeSelectPresets = await _loadModeSelectPresets();
 		_fillModeSelect();
+		paramStore.subscribe(_onParamStoreChange);
+		_publishParams();
+	}
+
+	// mette il merge custom sempre in onda: riprende l'ultimo preset scelto se
+	// ce n'era gia' uno (doc.name valorizzato da _applyModePreset/_store),
+	// altrimenti il preset di libreria neutro (crossfade X/Y, come il
+	// comportamento di default a scriptlet spento - v. custom-merge.js
+	// _defaultProc) - cosi' "niente scelto" e "neutro" coincidono anche nella UI.
+	// Va chiamata dopo che il worker esiste (model.initAudio()).
+	async function applyDefault() {
+		const doc = _loadCurrent();
+		const toApply = doc.name ? doc : (_findModePreset(NEUTRAL_PRESET_NAME) || doc);
+		const res = await _applyModePreset(toApply);
+		if (res.ok && toApply.name) {
+			$par('merge-mode').val(toApply.name);
+			paramStore.set('merge-mode', toApply.name, { source: 'ui' });
+		}
+		else if (!res.ok)
+			log('merge di default non applicato', res.message);
 	}
 
 	function open() {
@@ -173,6 +203,36 @@ let customEdit = (function () {
 		vocoderWorker.postMessage({ type: 'custom-merge-params', value: mergeParams });
 	}
 
+	// rispecchia mergeParams su 'merge.p1'..'merge.p8' nel paramStore, con
+	// source PARAM_STORE_SOURCE: _onParamStoreChange lo riconosce e non
+	// richiama setParam, altrimenti sarebbe un giro chiuso su se stesso.
+	function _publishParams() {
+		for (let n of PARAM_NAMES)
+			paramStore.set(PARAM_STORE_PREFIX + n, mergeParams[n], { source: PARAM_STORE_SOURCE });
+	}
+
+	// p1..p8 mossi da fuori (console, futuro MIDI/cross-app) via
+	// paramStore.set('merge.pN', v): stesso effetto di un gesto nella modale -
+	// aggiorna il valore live e lo manda subito al worker.
+	function setParam(name, value) {
+		if (PARAM_NAMES.indexOf(name) < 0)
+			return;
+		value = Math.min(1, Math.max(0, Number(value)));
+		if (!isFinite(value))
+			return;
+		mergeParams = Object.assign({}, mergeParams, { [name]: value });
+		_sendParams();
+		paramStore.set(PARAM_STORE_PREFIX + name, value, { source: PARAM_STORE_SOURCE });
+	}
+
+	function _onParamStoreChange(name, value, meta) {
+		if (meta.source === PARAM_STORE_SOURCE)
+			return;
+		if (!name.startsWith(PARAM_STORE_PREFIX))
+			return;
+		setParam(name.slice(PARAM_STORE_PREFIX.length), value);
+	}
+
 	// manda gli scriptlet al worker e aspetta l'esito della compilazione
 	function _apply(scripts) {
 		if (typeof vocoderWorker == 'undefined' || !vocoderWorker)
@@ -205,6 +265,7 @@ let customEdit = (function () {
 	// prova diventa definitiva solo con _doCommit (OK dell'editor).
 	async function _doTry(doc) {
 		mergeParams = _mergeParams(doc.params);
+		_publishParams();
 		const res = await _apply(doc.scripts);
 		if (res.ok) {
 			// init puo' aver rinominato p1..p8: si ricorda il nome risolto insieme
@@ -220,6 +281,7 @@ let customEdit = (function () {
 		runningScripts = _cloneScripts(doc.scripts);
 		runningParams = _mergeParams(doc.params);
 		mergeParams = runningParams;
+		_publishParams();
 		_saveCurrent(doc);
 		return { ok: true };
 	}
@@ -233,6 +295,7 @@ let customEdit = (function () {
 			return { ok: true };
 		}
 		mergeParams = Object.assign({}, runningParams);
+		_publishParams();
 		return _apply(runningScripts);
 	}
 
@@ -240,6 +303,7 @@ let customEdit = (function () {
 	function _doParamChange(doc) {
 		mergeParams = _mergeParams(doc.params);
 		_sendParams();
+		_publishParams();
 	}
 
 	async function _doSave(doc) {
@@ -315,6 +379,27 @@ let customEdit = (function () {
 			log('ultimo script illeggibile', e);
 		}
 		return JSON.parse(JSON.stringify(EMPTY));
+	}
+
+	// l'ultimo documento applicato (nome, scripts, params correnti) - e'
+	// esattamente cio' che sta girando ora, va salvato dentro il .s25 come
+	// "codice" del merge - v. model.js saveBytes/restoreDataV2
+	function getCurrentDoc() {
+		return _loadCurrent();
+	}
+
+	// applica un documento completo arrivato da un .s25: stessa strada di
+	// _onModeSelect, ma il documento porta gia' il suo codice - non deve
+	// esistere fra i preset di libreria/utente per essere ricostruito
+	async function restoreDoc(doc) {
+		const res = await _applyModePreset(doc);
+		if (res.ok && doc.name) {
+			$par('merge-mode').val(doc.name);
+			paramStore.set('merge-mode', doc.name, { source: 'ui' });
+		}
+		else if (!res.ok)
+			log('merge del preset non applicato', res.message);
+		return res;
 	}
 
 	function _saveCurrent(doc) {
@@ -447,6 +532,7 @@ let customEdit = (function () {
 			paramNames: preset.paramNames || {}
 		};
 		mergeParams = _mergeParams(doc.params);
+		_publishParams();
 		const res = await _apply(doc.scripts);
 		if (res.ok) {
 			doc.paramNames = res.paramNames || doc.paramNames;
@@ -499,8 +585,12 @@ let customEdit = (function () {
 
 	return {
 		init,
+		applyDefault,
 		open,
 		onKey,
+		setParam,
+		getCurrentDoc,
+		restoreDoc,
 		onWorkletMessage
 	};
 })();

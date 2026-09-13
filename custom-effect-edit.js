@@ -23,6 +23,12 @@ let customEffectEdit = (function () {
 	const CURRENT_KEY = 'summer25-custom-effect';		// ultimo script in lavorazione
 	const REPLY_TIMEOUT = 3000;
 
+	// p1..p8 esposti al paramStore come 'effect.p1'..'effect.p8', stesso
+	// schema di custom-merge-edit.js - vedi i commenti li' per il perche'.
+	const PARAM_STORE_PREFIX = 'effect.';
+	const PARAM_STORE_SOURCE = 'custom-effect';
+	const NEUTRAL_PRESET_NAME = 'bypass';	// preset di libreria neutro: solo pan, nessun effetto di p1..p8
+
 	// gli 8 parametri utente dell'effetto: indipendenti dai cursori del pannello
 	// combine, vivono nella modale e vengono salvati con l'effetto
 	const PARAM_NAMES = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
@@ -97,6 +103,25 @@ let customEffectEdit = (function () {
 		$par('effect-preset').on('change', _onModeSelect);
 		modeSelectPresets = await _loadModeSelectPresets();
 		_fillModeSelect();
+		paramStore.subscribe(_onParamStoreChange);
+		_publishParams();
+	}
+
+	// mette l'effetto custom sempre in onda: riprende l'ultimo preset scelto
+	// se ce n'era gia' uno, altrimenti il preset di libreria neutro (solo pan,
+	// come il comportamento di default a scriptlet spento - v. custom-effect.js
+	// _defaultProcess) - cosi' "niente scelto" e "neutro" coincidono anche
+	// nella UI. Va chiamata dopo che il worklet esiste (model.initAudio()).
+	async function applyDefault() {
+		const doc = _loadCurrent();
+		const toApply = doc.name ? doc : (_findModePreset(NEUTRAL_PRESET_NAME) || doc);
+		const res = await _applyModePreset(toApply);
+		if (res.ok && toApply.name) {
+			$par('effect-preset').val(toApply.name);
+			paramStore.set('effect-preset', toApply.name, { source: 'ui' });
+		}
+		else if (!res.ok)
+			log('effetto di default non applicato', res.message);
 	}
 
 	function open() {
@@ -188,6 +213,36 @@ let customEffectEdit = (function () {
 		});
 	}
 
+	// rispecchia effectParams su 'effect.p1'..'effect.p8' nel paramStore, con
+	// source PARAM_STORE_SOURCE: _onParamStoreChange lo riconosce e non
+	// richiama setParam, altrimenti sarebbe un giro chiuso su se stesso.
+	function _publishParams() {
+		for (let n of PARAM_NAMES)
+			paramStore.set(PARAM_STORE_PREFIX + n, effectParams[n], { source: PARAM_STORE_SOURCE });
+	}
+
+	// p1..p8 mossi da fuori (console, futuro MIDI/cross-app) via
+	// paramStore.set('effect.pN', v): stesso effetto di un gesto nella modale -
+	// aggiorna il valore live e lo manda subito al worklet.
+	function setParam(name, value) {
+		if (PARAM_NAMES.indexOf(name) < 0)
+			return;
+		value = Math.min(1, Math.max(0, Number(value)));
+		if (!isFinite(value))
+			return;
+		effectParams = Object.assign({}, effectParams, { [name]: value });
+		sendParams();
+		paramStore.set(PARAM_STORE_PREFIX + name, value, { source: PARAM_STORE_SOURCE });
+	}
+
+	function _onParamStoreChange(name, value, meta) {
+		if (meta.source === PARAM_STORE_SOURCE)
+			return;
+		if (!name.startsWith(PARAM_STORE_PREFIX))
+			return;
+		setParam(name.slice(PARAM_STORE_PREFIX.length), value);
+	}
+
 	// chiamata a ogni frame dal loop del worker (main.js). Spinge verso il worklet
 	// la posizione: ux/uy (dove punta l'utente) dentro custom-effect-params quando
 	// cambiano -> fanno girare onChange; cx/cy (posizione col motion) sul canale
@@ -219,6 +274,7 @@ let customEffectEdit = (function () {
 	function _doParamChange(doc) {
 		effectParams = _mergeParams(doc.params);
 		sendParams();
+		_publishParams();
 	}
 
 	// ------------------------------------------------- azioni dell'editor
@@ -232,6 +288,7 @@ let customEffectEdit = (function () {
 	// prova diventa definitiva solo con _doCommit (OK dell'editor).
 	async function _doTry(doc) {
 		effectParams = _mergeParams(doc.params);
+		_publishParams();
 		const res = await _apply(doc.scripts);
 		if (res.ok) {
 			// init puo' aver rinominato p1..p8: si ricorda il nome risolto insieme
@@ -247,6 +304,7 @@ let customEffectEdit = (function () {
 		runningScripts = _cloneScripts(doc.scripts);
 		runningParams = _mergeParams(doc.params);
 		effectParams = _mergeParams(doc.params);
+		_publishParams();
 		_saveCurrent(doc);
 		return { ok: true };
 	}
@@ -260,6 +318,7 @@ let customEffectEdit = (function () {
 			return { ok: true };
 		}
 		effectParams = Object.assign({}, runningParams);
+		_publishParams();
 		return _apply(runningScripts);
 	}
 
@@ -334,6 +393,27 @@ let customEffectEdit = (function () {
 			log('ultimo script illeggibile', e);
 		}
 		return EMPTY;
+	}
+
+	// l'ultimo documento applicato (nome, scripts, params correnti) - e'
+	// esattamente cio' che sta girando ora, va salvato dentro il .s25 come
+	// "codice" dell'effetto - v. model.js saveBytes/restoreDataV2
+	function getCurrentDoc() {
+		return _loadCurrent();
+	}
+
+	// applica un documento completo arrivato da un .s25: stessa strada di
+	// _onModeSelect, ma il documento porta gia' il suo codice - non deve
+	// esistere fra i preset di libreria/utente per essere ricostruito
+	async function restoreDoc(doc) {
+		const res = await _applyModePreset(doc);
+		if (res.ok && doc.name) {
+			$par('effect-preset').val(doc.name);
+			paramStore.set('effect-preset', doc.name, { source: 'ui' });
+		}
+		else if (!res.ok)
+			log('effetto del preset non applicato', res.message);
+		return res;
 	}
 
 	function _saveCurrent(doc) {
@@ -433,6 +513,7 @@ let customEffectEdit = (function () {
 			paramNames: preset.paramNames || {}
 		};
 		effectParams = _mergeParams(doc.params);
+		_publishParams();
 		const res = await _apply(doc.scripts);
 		if (res.ok) {
 			doc.paramNames = res.paramNames || doc.paramNames;
@@ -485,9 +566,13 @@ let customEffectEdit = (function () {
 
 	return {
 		init,
+		applyDefault,
 		open,
 		sendParams,
 		sendMotion,
+		setParam,
+		getCurrentDoc,
+		restoreDoc,
 		onWorkletMessage
 	};
 })();

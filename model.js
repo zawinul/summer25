@@ -422,6 +422,15 @@ model = (function () {
 			mousepad.forcePosition();
 		}, 1);
 
+		// preset vecchi (senza obj.effect/obj.merge) restano sul solo giro
+		// nome+p1..p8 appena fatto sopra via paramStore, cercando fra i preset
+		// di libreria/utente gia' presenti in locale; qui invece il preset
+		// porta il proprio codice ed e' autosufficiente - va applicato dopo,
+		// cosi' vince lui sull'eventuale corrispondenza per nome
+		if (obj.effect && obj.effect.scripts)
+			customEffectEdit.restoreDoc(obj.effect);
+		if (obj.merge && obj.merge.scripts)
+			customEdit.restoreDoc(obj.merge);
 	}
 
 	function savePreset() {
@@ -459,12 +468,18 @@ model = (function () {
 		let yname = view.getWaveName('y');
 
 		let d = {
-			version: 2,
+			version: 3,
 			xlength: wx.length,
 			xname,
 			ylength: wy.length,
 			yname,
-			par: paramStore.getAll()
+			par: paramStore.getAll(),
+			// codice + nome + p1..p8 dell'effetto/merge custom in onda al momento
+			// del salvataggio, cosi' il preset resta autosufficiente anche se
+			// quel preset utente viene poi rinominato/cancellato/mai salvato in
+			// libreria (par contiene gia' solo nome + p1..p8, non il codice)
+			effect: customEffectEdit.getCurrentDoc(),
+			merge: customEdit.getCurrentDoc()
 		}
 
 		let txt = fileMagic + '\n' + jsyaml.dump(d) + jsonTerminator;

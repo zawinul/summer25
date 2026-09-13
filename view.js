@@ -71,6 +71,11 @@ view = (function () {
 		await initUI();
 		mousepad.init();
 		await model.initAudio();
+		// un merge e un effetto custom sono sempre in onda: riprendono l'ultimo
+		// scelto, o il preset neutro di libreria se non c'era nessuna scelta
+		// precedente (v. custom-merge-edit.js/custom-effect-edit.js applyDefault)
+		await customEdit.applyDefault();
+		await customEffectEdit.applyDefault();
 		model.onMergeMixChange();
 		mousepad.updateEffectsParams();
 		mousepad.updateMotionParams();
