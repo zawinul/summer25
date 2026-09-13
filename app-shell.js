@@ -21,6 +21,7 @@
 		'common.js',
 		'model.js',
 		'view.js',
+		'param-store.js',
 		'custom-merge-edit.js',
 		'code-editor.js',
 		'custom-effect-edit.js',
