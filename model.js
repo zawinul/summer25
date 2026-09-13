@@ -247,7 +247,7 @@ model = (function () {
 	}
 
 	function onMergeMixChange() {
-		let mergeMix = $par("merge-mix").val();
+		let mergeMix = paramStore.get("merge-mix");
 		vocoderWorker.postMessage({
 			type: 'set-status', data: { mergeMix }
 		});
@@ -409,20 +409,16 @@ model = (function () {
 		};
 		vocoderWorker.postMessage(ypayload);
 
-		let params = $('[par]').toArray();
-		for (let ctrl of params) {
-			let paramName = $(ctrl).attr('par');
+		for (let paramName of Object.keys(paramStore.getAll())) {
 			let v = obj.par[paramName];
 			if (v === undefined)
 				console.log(`nel file manca il parametro "${paramName}"`)
 			else
-				$(ctrl).val('' + v);
+				paramStore.set(paramName, v, { source: 'preset' });
 		}
 		mousepad.setTarget(obj.par.targetx, obj.par.targety);
 		mousepad.redraw();
 		setTimeout(function () {
-			$('[par]').trigger('input');
-			$('[par]').trigger('change');
 			mousepad.forcePosition();
 		}, 1);
 
@@ -468,15 +464,8 @@ model = (function () {
 			xname,
 			ylength: wy.length,
 			yname,
-			par: {}
+			par: paramStore.getAll()
 		}
-
-		$('[par]').toArray().forEach(function (p) {
-			p = $(p);
-			let par = p.attr('par');
-			let val = $parval(par);
-			d.par[par] = val;
-		})
 
 		let txt = fileMagic + '\n' + jsyaml.dump(d) + jsonTerminator;
 		return concatenateBytes(txt, wx, wy);

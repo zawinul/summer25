@@ -413,6 +413,7 @@ let customEffectEdit = (function () {
 		}
 		if (selected)
 			select.val(selected);
+		paramStore.set('effect-preset', select.val(), { source: 'ui' });
 	}
 
 	function _findModePreset(name) {

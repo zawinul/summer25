@@ -1,12 +1,20 @@
 //"use strict";
 //
-// param-store — Fase 1 di param-architecture-plan.md: uno specchio
-// additivo, indipendente dal DOM, dei valori dei controlli [par]. Non
-// sostituisce $par/$parval né i fan-out esistenti (updateMotionParams,
-// updateEffectsParams, restoreDataV2/saveBytes, ...): niente di quel
-// codice cambia. Aggiunge solo un punto unico da cui leggere/scrivere i
-// parametri per nome (MIDI, cross-app, debug), sincronizzato nei due sensi
-// con i controlli [par] tramite eventi input/change.
+// param-store — Fase 1+2 di param-architecture-plan.md. Fase 1: uno
+// specchio additivo, indipendente dal DOM, dei valori dei controlli [par].
+// Fase 2: updateMotionParams/updateEffectsParams/onMergeMixChange/
+// restoreDataV2/saveBytes (model.js, pad-model.js) ora leggono/scrivono da
+// qui invece che da $parval/DOM — $par/$parval restano solo per il wiring
+// verso i controlli stessi.
+//
+// [par] -> store gira in fase di *capture* (non la solita bubble di
+// jQuery): alcuni consumatori (updateEffectsParams) sono anche loro
+// handler diretti dello stesso evento 'input'/'change' sullo stesso
+// controllo, e leggono paramStore.get(...) durante quell'handler. Con un
+// listener a bubble lo store si aggiornerebbe *dopo* quei consumer (fase
+// target prima, bubble poi) e leggerebbero il valore vecchio di un passo.
+// Un listener nativo in capture su document gira prima della fase target,
+// quindi prima di qualunque handler sull'elemento stesso.
 
 paramStore = (function () {
 
@@ -57,14 +65,21 @@ paramStore = (function () {
 		log(`inizializzato con ${Object.keys(values).length} parametri`);
 	}
 
-	// [par] -> store: un solo handler delegato per tutti i controlli,
+	// [par] -> store: un solo listener nativo per tutti i controlli,
 	// presenti o aggiunti dopo (modali di custom-merge/custom-effect a parte,
-	// vedi la sezione "Cosa NON è coperto" del piano).
+	// vedi la sezione "Cosa NON è coperto" del piano). Capture, non bubble:
+	// vedi il commento in testa al file.
+	function onDomEvent(evt) {
+		let el = evt.target.closest && evt.target.closest('[par]');
+		if (!el)
+			return;
+		let name = el.getAttribute('par');
+		set(name, $parval(name), { source: 'ui' });
+	}
+
 	function wireDom() {
-		$(document).on('input change', '[par]', function () {
-			let name = $(this).attr('par');
-			set(name, $parval(name), { source: 'ui' });
-		});
+		document.addEventListener('input', onDomEvent, true);
+		document.addEventListener('change', onDomEvent, true);
 		subscribe(mirrorToDom);
 	}
 

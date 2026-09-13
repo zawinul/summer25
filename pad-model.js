@@ -77,8 +77,7 @@ padModel = (function () {
 		let params = $('.motion-controls [par]').toArray().map(x => $(x).attr('par'));
 		let data = {};
 		for (let par of params) {
-			let val = $parval(par);
-			data[par] = val;
+			data[par] = paramStore.get(par);
 		}
 		vocoderWorker.postMessage({ type: 'set-status', data })
 	}
@@ -100,6 +99,8 @@ padModel = (function () {
 			let targety = -(curstatus.y - space.bottom) / space.height;
 			$par('targetx').val(targetx);
 			$par('targety').val(targety);
+			paramStore.set('targetx', targetx, { source: 'ui' });
+			paramStore.set('targety', targety, { source: 'ui' });
 			if (!curstatus.left)
 				dragging = false;
 			vocoderWorker.postMessage({ type: 'set-status', data: { targetx, targety, dragging } });
@@ -118,6 +119,8 @@ padModel = (function () {
 					let targety = -(curstatus.y - space.bottom) / space.height;
 					$par('targetx').val(targetx);
 					$par('targety').val(targety);
+					paramStore.set('targetx', targetx, { source: 'ui' });
+					paramStore.set('targety', targety, { source: 'ui' });
 					let data = { targetx, targety, dragging };
 					if (curstatus.control) {
 						data.forcex = true;
@@ -163,14 +166,14 @@ padModel = (function () {
 	// then inform the audio worker of transpose settings.
 	function updateEffectsParams() {
 
-		const revDryWet = $parval("revsend") - 0;
+		const revDryWet = paramStore.get("revsend") - 0;
 		let balance = revDryWet <= -35.5 ? 0 : dbToAmplitude(revDryWet);
-		if (!$parval('enable-reverb'))
+		if (!paramStore.get('enable-reverb'))
 			balance = 0;
 		reverb.setDryWet(balance);
 		$('#reverb-value').text(revDryWet <= -35.5 ? '-' : revDryWet.toFixed(0) + ' dB');
 
-		let revTypeName = $('[par="revtype"]').val();
+		let revTypeName = paramStore.get('revtype');
 		if (revTypeName != updateEffectsParams.revTypeName) {
 			updateEffectsParams.revTypeName = revTypeName;
 			reverb.loadIR(revTypeName);
@@ -178,14 +181,14 @@ padModel = (function () {
 
 
 
-		let ldelay = delayLengthRescale($parval("ldelay"));
-		let rdelay = delayLengthRescale($parval("rdelay"));
-		let feedback = $parval("feedback");
-		let pingpong = $parval("pingpong");
-		let lopass = $parval("lopass");
-		let mix = $parval("delmix");
-		let pan = $parval("pan");
-		if (!$parval("enable-delay"))
+		let ldelay = delayLengthRescale(paramStore.get("ldelay"));
+		let rdelay = delayLengthRescale(paramStore.get("rdelay"));
+		let feedback = paramStore.get("feedback");
+		let pingpong = paramStore.get("pingpong");
+		let lopass = paramStore.get("lopass");
+		let mix = paramStore.get("delmix");
+		let pan = paramStore.get("pan");
+		if (!paramStore.get("enable-delay"))
 			mix = 0;
 
 		$('#left-delay-value').text(ldelay.toFixed(3) + ' ms');
@@ -195,9 +198,9 @@ padModel = (function () {
 		$('#delay-lopass-value').text(alphaToCutoff(lopass).toFixed(1) + ' Hz');
 		$('#delay-mix-value').text(mix.toFixed(3) + ' %');
 
-		$('#transpose-x-value').text($parval('transposeX'));
-		$('#transpose-y-value').text($parval('transposeY'));
-		$('#transpose-m-value').text($parval('transposeM'));
+		$('#transpose-x-value').text(paramStore.get('transposeX'));
+		$('#transpose-y-value').text(paramStore.get('transposeY'));
+		$('#transpose-m-value').text(paramStore.get('transposeM'));
 		$('#pan-value').text(`L ${Math.round((1 - pan) * 100)}% / R ${Math.round(pan * 100)}%`);
 		vocoderOscillatorNode.port.postMessage({
 			type: 'set-delay', value: {
@@ -218,9 +221,9 @@ padModel = (function () {
 
 		vocoderWorker.postMessage({
 			type: 'set-status', data: {
-				transposeX: $parval('transposeX'),
-				transposeY: $parval('transposeY'),
-				transposeM: $parval('transposeM'),
+				transposeX: paramStore.get('transposeX'),
+				transposeY: paramStore.get('transposeY'),
+				transposeM: paramStore.get('transposeM'),
 			}
 		});
 	}

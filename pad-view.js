@@ -177,6 +177,7 @@ mousepad = (function () {
 				sel.append(`<option value="${val}">${axis.toUpperCase()} = ${val}</option>`);
 			}
 			sel.val(1);
+			paramStore.set(parname, $parval(parname), { source: 'ui' });
 		}
 
 
@@ -852,6 +853,7 @@ mousepad = (function () {
 			sel.append(`<option value="${irs[i]}">${irs[i]}</option>`);
 		}
 		sel.val(irs[0]);
+		paramStore.set('revtype', $parval('revtype'), { source: 'ui' });
 	}
 
 

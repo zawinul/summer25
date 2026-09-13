@@ -427,6 +427,7 @@ let customEdit = (function () {
 		}
 		if (selected)
 			select.val(selected);
+		paramStore.set('merge-mode', select.val(), { source: 'ui' });
 	}
 
 	function _findModePreset(name) {
