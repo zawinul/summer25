@@ -10,6 +10,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Serve the repo root over HTTP — AudioWorklets, Web Workers and `fetch` all fail from `file://`. VS Code Live Server on port 5501 is the configured setup (`.vscode/settings.json`).
 
+**Testing on a phone**: `AudioContext.audioWorklet` is only defined in a *secure context* — `https://`, or `http://localhost`/`127.0.0.1`. Reaching the dev machine from a phone over plain `http://<lan-ip>:port` is not a secure context, so `audioContext.audioWorklet` is `undefined` and `initVocoderOscillator()` (`model.js`) fails with `Cannot read properties of undefined (reading 'addModule')` — not a code bug. Fixes: serve over HTTPS (e.g. `http-server -S`, already in `node_modules/.bin`, with a self-signed cert — accept the browser warning once), a tunnel (Cloudflare/ngrok), or on Android with USB debugging `adb reverse tcp:<port> tcp:<port>` and browse to `http://localhost:<port>` on the phone (counts as secure).
+
 There are no tests and no formatter. `common.js` has one ad-hoc self-check, `testCalcoliFaseFrequenza()`.
 
 `npm run lint` runs an errors-only ESLint pass (`eslint.config.mjs`) — the only automated check in the repo, and the only thing that catches a typo'd identifier since nothing compiles. It is configured for genuine bugs only; **do not add formatting or style rules**. `package.json` exists solely for this; it is not a build step.
