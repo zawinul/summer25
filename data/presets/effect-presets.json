@@ -5,7 +5,7 @@
 		"scripts": {
 			"init": "",
 			"onChange": "",
-			"process": "const p = pan * Math.PI / 2;\nreturn [sample * Math.cos(p), sample * Math.sin(p)];"
+			"process": "const p = pan * Math.PI / 2;\nleft = sample * Math.cos(p);\nright = sample * Math.sin(p);"
 		}
 	},
 	{
@@ -14,7 +14,7 @@
 		"scripts": {
 			"init": "paramNames.p1 = 'speed';\nmem.phase = 0;",
 			"onChange": "const speed = p1;\n// speed da 0 a 1 -> da 0.2 a 12 Hz\nmem.step = 2 * Math.PI * (0.2 + speed * 11.8) / sampleRate;",
-			"process": "mem.phase += mem.step;\nlet s = Math.sin(mem.phase) * .5 + .5;\nlet m = sample * s;\nconst p = pan * Math.PI / 2;\nreturn [m * Math.cos(p), m * Math.sin(p)];"
+			"process": "mem.phase += mem.step;\nlet s = Math.sin(mem.phase) * .5 + .5;\nlet m = sample * s;\nconst p = pan * Math.PI / 2;\nleft = m * Math.cos(p);\nright = m * Math.sin(p);"
 		}
 	},
 	{
@@ -23,7 +23,7 @@
 		"scripts": {
 			"init": "paramNames.p1 = 'speed';\nparamNames.p2 = 'depth';\nmem.phase = 0;",
 			"onChange": "const speed = p1;\nconst depth = p2;\nmem.step = 2 * Math.PI * (0.05 + speed * 4) / sampleRate;\nmem.depth = depth;",
-			"process": "mem.phase += mem.step;\nlet s = Math.sin(mem.phase) * mem.depth;\nreturn [\n\tsample * (1 - s) * .5,\n\tsample * (1 + s) * .5\n];"
+			"process": "mem.phase += mem.step;\nlet s = Math.sin(mem.phase) * mem.depth;\nleft = sample * (1 - s) * .5;\nright = sample * (1 + s) * .5;"
 		}
 	},
 	{
@@ -32,7 +32,34 @@
 		"scripts": {
 			"init": "paramNames.p1 = 'bits';\nparamNames.p2 = 'rate';\nmem.hold = 0;\nmem.count = 0;",
 			"onChange": "const bits = p1;\nconst rate = p2;\nmem.levels = Math.pow(2, 2 + Math.round((1 - bits) * 12));\nmem.every = 1 + Math.round(rate * 40);",
-			"process": "if (mem.count++ % mem.every == 0)\n\tmem.hold = Math.round(sample * mem.levels) / mem.levels;\nconst p = pan * Math.PI / 2;\nreturn [mem.hold * Math.cos(p), mem.hold * Math.sin(p)];"
+			"process": "if (mem.count++ % mem.every == 0)\n\tmem.hold = Math.round(sample * mem.levels) / mem.levels;\nconst p = pan * Math.PI / 2;\nleft = mem.hold * Math.cos(p);\nright = mem.hold * Math.sin(p);"
+		}
+	},
+	{
+		"name": "chorus",
+		"description": "raddoppio modulato: linea di ritardo con LFO lento, velocità su rate, ampiezza su depth, dosaggio su mix",
+		"scripts": {
+			"init": "paramNames.p1 = 'rate';\nparamNames.p2 = 'depth';\nparamNames.p3 = 'mix';\nmem.phase = 0;\nmem.bufSize = 2048;\nmem.buf = new Float32Array(mem.bufSize);\nmem.writeIdx = 0;",
+			"onChange": "const rate = p1;\nconst depth = p2;\nmem.mix = p3;\n// LFO da 0.1 a 5 Hz\nmem.step = 2 * Math.PI * (0.1 + rate * 4.9) / sampleRate;\n// ritardo centrale ~15ms, modulato di +-10ms al massimo\nmem.baseDelay = 0.015 * sampleRate;\nmem.depthSamples = depth * 0.010 * sampleRate;",
+			"process": "mem.buf[mem.writeIdx] = sample;\nmem.phase += mem.step;\nconst delay = mem.baseDelay + Math.sin(mem.phase) * mem.depthSamples;\nlet readPos = mem.writeIdx - delay;\nwhile (readPos < 0)\n\treadPos += mem.bufSize;\nconst i0 = Math.floor(readPos) % mem.bufSize;\nconst i1 = (i0 + 1) % mem.bufSize;\nconst frac = readPos - Math.floor(readPos);\nconst wet = mem.buf[i0] * (1 - frac) + mem.buf[i1] * frac;\nmem.writeIdx = (mem.writeIdx + 1) % mem.bufSize;\nconst m = sample * (1 - mem.mix) + wet * mem.mix;\nleft = m * wleft;\nright = m * wright;"
+		}
+	},
+	{
+		"name": "flanger",
+		"description": "ritardo brevissimo modulato con feedback, velocità su rate, ampiezza su depth, riniezione su feedback, dosaggio su mix",
+		"scripts": {
+			"init": "paramNames.p1 = 'rate';\nparamNames.p2 = 'depth';\nparamNames.p3 = 'feedback';\nparamNames.p4 = 'mix';\nmem.phase = 0;\nmem.bufSize = 1024;\nmem.buf = new Float32Array(mem.bufSize);\nmem.writeIdx = 0;",
+			"onChange": "const rate = p1;\nconst depth = p2;\nmem.feedback = p3 * .9;\nmem.mix = p4;\nmem.step = 2 * Math.PI * (0.05 + rate * 1.95) / sampleRate;\n// ritardo 0..6ms, tipico da flanger\nmem.baseDelay = 0.003 * sampleRate;\nmem.depthSamples = depth * 0.003 * sampleRate;",
+			"process": "mem.phase += mem.step;\nconst delay = mem.baseDelay + (Math.sin(mem.phase) * .5 + .5) * mem.depthSamples;\nlet readPos = mem.writeIdx - delay;\nwhile (readPos < 0)\n\treadPos += mem.bufSize;\nconst i0 = Math.floor(readPos) % mem.bufSize;\nconst i1 = (i0 + 1) % mem.bufSize;\nconst frac = readPos - Math.floor(readPos);\nconst delayed = mem.buf[i0] * (1 - frac) + mem.buf[i1] * frac;\nmem.buf[mem.writeIdx] = sample + delayed * mem.feedback;\nmem.writeIdx = (mem.writeIdx + 1) % mem.bufSize;\nconst m = sample * (1 - mem.mix) + delayed * mem.mix;\nleft = m * wleft;\nright = m * wright;"
+		}
+	},
+	{
+		"name": "overdrive",
+		"description": "distorsione morbida (tanh), quantità su drive, un filtro passa-basso addolcisce gli armonici su tone, volume finale su level",
+		"scripts": {
+			"init": "paramNames.p1 = 'drive';\nparamNames.p2 = 'tone';\nparamNames.p3 = 'level';\nmem.lp = 0;",
+			"onChange": "const drive = p1;\nconst tone = p2;\nmem.level = p3 * 2;\n// drive 0..1 -> guadagno in ingresso 1..20\nmem.gain = 1 + drive * 19;\n// tone 0..1 -> cutoff del passa-basso 400..7400 Hz\nconst cutoff = 400 + tone * 7000;\nmem.a = Math.exp(-2 * Math.PI * cutoff / sampleRate);",
+			"process": "const driven = Math.tanh(sample * mem.gain);\nmem.lp = mem.lp * mem.a + driven * (1 - mem.a);\nconst m = mem.lp * mem.level;\nleft = m * wleft;\nright = m * wright;"
 		}
 	}
 ]

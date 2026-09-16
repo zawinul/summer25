@@ -119,6 +119,19 @@
 		window.APP_SITUATION = name;
 		document.body.classList.add(name);
 
+		// diagnostica: ?noeffect / ?nomerge escludono di netto il rispettivo
+		// sistema custom (compilazione new Function inclusa), sostituendolo col
+		// pan/mix cablato nel codice - per isolare se lo scripting e' la causa
+		// di un problema di prestazioni invece di limitarsi a disattivarne uno
+		// script alla volta dall'interfaccia
+		const params = new URLSearchParams(window.location.search);
+		window.APP_NO_EFFECT = params.has('noeffect');
+		window.APP_NO_MERGE = params.has('nomerge');
+		if (window.APP_NO_EFFECT)
+			log('diagnostica: custom effect escluso (?noeffect)');
+		if (window.APP_NO_MERGE)
+			log('diagnostica: custom merge escluso (?nomerge)');
+
 		let html = await fetch(situation.html).then(r => r.text());
 		document.body.insertAdjacentHTML('beforeend', html);
 

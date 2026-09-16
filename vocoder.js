@@ -7,13 +7,53 @@ importScripts("contour-key.js");
 importScripts("custom-merge.js");
 
 let requested = false;
-let computing = false;
-// NB: assegnata in processAndSendLoop ma mai letta. Il guard di rientranza a
-// riga ~619 usa `computing`, che invece non viene mai assegnata: i due flag
-// erano pensati come uno solo. Unificarli cambia lo scheduling dei frame.
 let processing = false;
 let n_requested = 0;
 let n_delivered = 0;
+// diagnostica ?nomerge (v. app-shell.js/model.js): true esclude del tutto
+// customMerge.doIt(), niente compilazione new Function ne' oggetti emit -
+// mergeFrame() usa un crossfade cablato al posto suo
+let noMerge = false;
+
+// monitor per il pannello debug: tempo speso in customMerge.doIt() nell'ultimo
+// secondo/picco, piu' heap e un contatore di cali di heap (indizio indiretto
+// di garbage collection - non esiste un evento diretto per "e' appena girato
+// il GC", ne' qui ne' altrove)
+let mergeTimeAcc = 0;
+let mergeMaxTimeAcc = 0;
+// mergeMaxTimeAcc e' il picco della SOMMA per secondo, non della singola
+// chiamata (v. lo stesso problema nel worklet, vocoder-osc.worklet.js): un
+// secondo puo' sommare poco e contenere comunque un singolo doIt() che da
+// solo ha superato l'intervallo fra due frame (hopSize/sampleRate, ~21ms coi
+// valori correnti) e fatto ripetere l'ultimo frame buono all'oscillatore -
+// mergeCallMaxMs e' quella singola chiamata piu' lenta vista nel secondo
+let mergeCallMaxMs = 0;
+let nextMonitorTime = 0;
+let lastHeapSize = null;
+let gcDropCount = 0;
+
+function reportMonitor() {
+	if (mergeTimeAcc > mergeMaxTimeAcc)
+		mergeMaxTimeAcc = mergeTimeAcc;
+	const data = {
+		time_acc: mergeTimeAcc, max_time_acc: mergeMaxTimeAcc,
+		call_max_ms: mergeCallMaxMs
+	};
+	// performance.memory: estensione solo Chrome/Blink, non standard - qui
+	// siamo pero' in un Worker classico (non l'AudioWorklet, dove performance
+	// stessa manca su alcuni browser mobile), quindi puo' benissimo esistere
+	if (typeof performance !== 'undefined' && performance.memory) {
+		const heap = performance.memory.usedJSHeapSize;
+		data.heap_mb = heap / (1024 * 1024);
+		if (lastHeapSize !== null && heap < lastHeapSize)
+			gcDropCount++;
+		lastHeapSize = heap;
+		data.gc_drops = gcDropCount;
+	}
+	self.postMessage({ type: 'monitor', data });
+	mergeTimeAcc = 0;
+	mergeCallMaxMs = 0;
+}
 
 
 let sampleRate;
@@ -387,26 +427,42 @@ function mergeFrame(frame1, frame2) {
 	const input_m2 = frame2.magnitudes;
 	const mix = inparams.mergeMix;
 
-	// il try avvolge l'intero frame: se lo scriptlet utente esplode si perde
-	// un frame, il merge custom si spegne e si torna al crossfade di default
-	try {
-		customMerge.doIt(frame1, frame2, mergeFrameSpace, outparams.posx, outparams.posy, mix);
+	// diagnostica ?nomerge: crossfade cablato, customMerge.doIt() (quindi ogni
+	// new Function/emit/pool) non gira proprio - v. app-shell.js/model.js
+	let contourDisplay = { x: null, y: null, m: null };
+	if (noMerge) {
+		for (let i = 0; i < input_m1.length; i++) {
+			mergeFrameSpace.magnitudes[i] = input_m1[i] * (1 - mix) + input_m2[i] * mix;
+			mergeFrameSpace.phaseDeviation[i] = frame1.phaseDeviation[i] * (1 - mix) + frame2.phaseDeviation[i] * mix;
+		}
 	}
-	catch (e) {
-		customMerge.reset();
-		self.postMessage({
-			type: 'custom-merge-error',
-			script: 'process',
-			message: `${e.name || 'Error'}: ${e.message}\n\nscriptlet: process\n\n${e.stack || ''}`
-		});
-		mergeFrameSpace.magnitudes.fill(0);
-		mergeFrameSpace.phaseDeviation.fill(0);
-	}
+	else {
+		// il try avvolge l'intero frame: se lo scriptlet utente esplode si perde
+		// un frame, il merge custom si spegne e si torna al crossfade di default
+		const t0 = Date.now();
+		try {
+			customMerge.doIt(frame1, frame2, mergeFrameSpace, outparams.posx, outparams.posy, mix);
+		}
+		catch (e) {
+			customMerge.reset();
+			self.postMessage({
+				type: 'custom-merge-error',
+				script: 'process',
+				message: `${e.name || 'Error'}: ${e.message}\n\nscriptlet: process\n\n${e.stack || ''}`
+			});
+			mergeFrameSpace.magnitudes.fill(0);
+			mergeFrameSpace.phaseDeviation.fill(0);
+		}
+		const mergeMs = Date.now() - t0;
+		mergeTimeAcc += mergeMs;
+		if (mergeMs > mergeCallMaxMs)
+			mergeCallMaxMs = mergeMs;
 
-	// contourDisplay.x/y/m: funzioni di contour (freq -> ampiezza) che lo
-	// scriptlet process puo' assegnare per il display, al posto dei vecchi
-	// cx/cy/cm calcolati qui dentro. null per chi non le usa.
-	const contourDisplay = customMerge.getContourDisplay();
+		// contourDisplay.x/y/m: funzioni di contour (freq -> ampiezza) che lo
+		// scriptlet process puo' assegnare per il display, al posto dei vecchi
+		// cx/cy/cm calcolati qui dentro. null per chi non le usa.
+		contourDisplay = customMerge.getContourDisplay();
+	}
 	drawData = {
 		x: input_m1,
 		y: input_m2,
@@ -478,6 +534,7 @@ self.onmessage = async function (event) {
 		overlap = d.overlap;
 		hopSize = fftSize / overlap;
 		sampleRate = d.sampleRate;
+		noMerge = !!d.noMerge;
 		await init();
 		self.postMessage({
 			type: 'init_complete',
@@ -485,22 +542,27 @@ self.onmessage = async function (event) {
 		return;
 	}
 
-	// scriptlet del merge custom: compila, collauda e riferisce l'esito
-	if (type == 'custom-merge') {
-		const res = customMerge.setup(d.scripts);
-		self.postMessage(Object.assign({ type: 'custom-merge-result', id: d.id }, res));
-		return;
-	}
-	if (type == 'custom-merge-off') {
-		customMerge.reset();
-		return;
-	}
-	// p1..p8 mossi nella modale: aggiorna cfg e rilancia subito onChange
-	if (type == 'custom-merge-params') {
-		const res = customMerge.setParams(d.value);
-		if (!res.ok)
-			self.postMessage(Object.assign({ type: 'custom-merge-error' }, res));
-		return;
+	// diagnostica ?nomerge: customMerge non deve girare proprio, nemmeno per
+	// compilare/collaudare uno scriptlet mai destinato a essere usato da
+	// mergeFrame() - v. app-shell.js/model.js
+	if (!noMerge) {
+		// scriptlet del merge custom: compila, collauda e riferisce l'esito
+		if (type == 'custom-merge') {
+			const res = customMerge.setup(d.scripts);
+			self.postMessage(Object.assign({ type: 'custom-merge-result', id: d.id }, res));
+			return;
+		}
+		if (type == 'custom-merge-off') {
+			customMerge.reset();
+			return;
+		}
+		// p1..p8 mossi nella modale: aggiorna cfg e rilancia subito onChange
+		if (type == 'custom-merge-params') {
+			const res = customMerge.setParams(d.value);
+			if (!res.ok)
+				self.postMessage(Object.assign({ type: 'custom-merge-error' }, res));
+			return;
+		}
 	}
 	if (type == 'set-status') {
 		for (var k in d.data) {
@@ -544,10 +606,8 @@ self.onmessage = async function (event) {
 	if (type == 'new-frame-request') {
 		n_requested++;
 		requested = true;
-		if (!computing) {
-			requested = false;
+		if (!processing)
 			processAndSendLoop();
-		}
 		return;
 	}
 	if (type == 'spec-points') {
@@ -570,22 +630,22 @@ self.onmessage = async function (event) {
 };
 
 async function processAndSendLoop() {
-	while (true) {
+	// processing va a true qui, in modo sincrono, prima di ogni await: un
+	// 'new-frame-request' che arriva mentre il loop e' attivo trova il guard
+	// gia' alzato e si limita a riarmare `requested`, invece di aprire un
+	// secondo processAndSendLoop concorrente sullo stesso stato condiviso
+	processing = true;
+	while (requested) {
+		requested = false;
 		try {
-			processing = true;
 			processAndSend();
 		} catch (error) {
 			console.log(error);
 		}
-		processing = false;
 		// svuoto eventualmente la coda dei messaggi
 		await new Promise(resolve => setTimeout(resolve, 0));
-
-		if (requested)
-			console.log('time overlap');
-		else
-			break;
 	}
+	processing = false;
 }
 
 function processAndSend() {
@@ -624,6 +684,15 @@ function processAndSend() {
 		type: 'osc-out-status',
 		data: outparams
 	});
+
+	// niente setInterval: stesso motivo del worklet (v. vocoder-osc.worklet.js),
+	// qui non necessario visto che siamo in un Worker classico, ma il pattern
+	// e' comunque piu' semplice - un frame viene comunque prodotto di continuo
+	const now = Date.now();
+	if (now >= nextMonitorTime) {
+		reportMonitor();
+		nextMonitorTime = now + 1000;
+	}
 }
 
 

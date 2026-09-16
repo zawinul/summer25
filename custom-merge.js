@@ -31,10 +31,16 @@
 			             prima di chiamare process: chi non la riassegna resta null.
 			clamp, lerp  utilita'
 			hzToKey, keyToHz  conversione Hz <-> numero di nota MIDI
-		DEVE ritornare un unico array di oggetti { f, a }, senza vincoli sulla
-		lunghezza. In ricostruzione ogni { f, a } viene ributtato nella banda piu'
-		vicina: le ampiezze della stessa banda si sommano, la frequenza della banda
-		e' la media delle frequenze pesata per l'ampiezza gia' accumulata.
+			emit(f, a)   DEVE chiamarla una volta per ogni punto dello spettro
+			             d'uscita, senza vincoli sul numero di chiamate (non piu'
+			             un return: emit scrive in un pool di oggetti { f, a }
+			             riusato fra i frame, invece di allocarne un array nuovo
+			             a ogni frame - erano migliaia di oggetti/frame, una fonte
+			             concreta di garbage collection sul worker). In
+			             ricostruzione ogni punto emesso viene ributtato nella
+			             banda piu' vicina: le ampiezze della stessa banda si
+			             sommano, la frequenza della banda e' la media delle
+			             frequenze pesata per l'ampiezza gia' accumulata.
 
 	A differenza di custom-effect, process gira una volta per frame (non per
 	campione), quindi non serve la factory: la destrutturazione si paga una volta
@@ -88,6 +94,21 @@ let customMerge = (function () {
 		};
 	}
 
+	// pool per i punti { f, a } emessi da process: riusato fra i frame invece di
+	// allocare un array e altrettanti oggetti letterali ogni volta (erano
+	// migliaia di oggetti/frame, garbage continuo sul worker). Cresce solo se
+	// uno scriptlet emette piu' punti della capacita' attuale (raro: il caso
+	// comune, una volta stabilizzata la dimensione, non alloca piu' nulla qui)
+	let outPool = [];
+	let outCount = 0;
+	function emit(f, a) {
+		if (outCount >= outPool.length)
+			outPool.push({ f: 0, a: 0 });
+		const p = outPool[outCount++];
+		p.f = f;
+		p.a = a;
+	}
+
 	// init puo' assegnare cfg.paramNames.pN per rinominare la label sotto al
 	// cursore nella modale: p1..p8 restano invece i nomi delle variabili viste
 	// da onChange/process, sempre e comunque (v. _resolveParamNames piu' sotto)
@@ -124,7 +145,8 @@ let customMerge = (function () {
 		clamp,
 		lerp,
 		hzToKey,
-		keyToHz
+		keyToHz,
+		emit
 	};
 	const mem = {};
 
@@ -170,13 +192,11 @@ let customMerge = (function () {
 
 	// merge di default (nessuno scriptlet utente): semplice crossfade X/Y
 	function _defaultProc(_, _mem) {
-		const { sx, sy, mix, nbands } = _;
-		const out = [];
+		const { sx, sy, mix, nbands, emit } = _;
 		for (let i = 0; i < nbands; i++) {
-			out.push({ f: sx[i].f, a: sx[i].a * (1 - mix) });
-			out.push({ f: sy[i].f, a: sy[i].a * mix });
+			emit(sx[i].f, sx[i].a * (1 - mix));
+			emit(sy[i].f, sy[i].a * mix);
 		}
-		return out;
 	}
 
 	function init(_fftSize, _overlap, _sampleRate) {
@@ -274,9 +294,17 @@ let customMerge = (function () {
 			_change(cfg, mem);
 
 			stage = 'process';
-			const probe = _proc(cfg, mem);
-			if (!Array.isArray(probe))
-				throw new Error('lo scriptlet process deve ritornare un array di { f, a }');
+			// collaudo: basta che giri senza eccezioni. Non emettere nulla e'
+			// legittimo (es. un filtro che parte "chiuso" sul frame di prova), non
+			// e' piu' un errore come col vecchio contratto a return - ma un vecchio
+			// scriptlet non aggiornato (out.push + return, mai emit) compilerebbe
+			// comunque pulito e finirebbe silenzioso senza che nessuno se ne accorga:
+			// se il return e' un array non vuoto e nessuno ha chiamato emit, e'
+			// quasi certamente proprio quel caso, e conviene segnalarlo
+			outCount = 0;
+			const legacyReturn = _proc(cfg, mem);
+			if (outCount === 0 && Array.isArray(legacyReturn) && legacyReturn.length > 0)
+				throw new Error('lo scriptlet process deve chiamare emit(f, a) per ogni punto invece di ritornare un array (vecchio contratto)');
 
 			initFunction = _init;
 			changeFunction = _change;
@@ -346,27 +374,26 @@ let customMerge = (function () {
 		cfg.contourDisplay.m = null;
 
 		// finche' gli scriptlet utente non sono collaudati (o dopo un errore) si
-		// usa il crossfade di default, non l'ultima procFunction rimasta appesa
-		const out = (ready ? procFunction : _defaultProc)(cfg, mem);
+		// usa il crossfade di default, non l'ultima procFunction rimasta appesa.
+		// I punti emessi finiscono nel pool (v. emit()), non in un valore di
+		// ritorno: si azzera il cursore prima e si legge il pool dopo
+		outCount = 0;
+		(ready ? procFunction : _defaultProc)(cfg, mem);
 
 		outFrame.magnitudes.fill(0);
 		outFrame.phaseDeviation.fill(0);
 		accF.fill(0);
 		accA.fill(0);
 
-		if (Array.isArray(out)) {
-			for (let k = 0; k < out.length; k++) {
-				const p = out[k];
-				if (!p)
-					continue;
-				const a = p.a;
-				if (!(a > 0))
-					continue;
-				const f = p.f;
-				const [band] = calcolaIndiceEDifferenzaFaseDaFrequenza(f);
-				accF[band] = (f * a + accF[band] * accA[band]) / (accA[band] + a);
-				accA[band] += a;
-			}
+		for (let k = 0; k < outCount; k++) {
+			const p = outPool[k];
+			const a = p.a;
+			if (!(a > 0))
+				continue;
+			const f = p.f;
+			const [band] = calcolaIndiceEDifferenzaFaseDaFrequenza(f);
+			accF[band] = (f * a + accF[band] * accA[band]) / (accA[band] + a);
+			accA[band] += a;
 		}
 
 		for (let band = 0; band <= nbands; band++) {

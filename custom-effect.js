@@ -7,7 +7,7 @@
 
 	L'effetto riceve l'oscillatore mono (prima del pan) e restituisce la coppia
 	stereo: il pan e' un parametro come p1..p8, non piu' qualcosa di gia' applicato
-	a monte. L'effetto "neutro" (nessuno scriptlet in onda, v. _defaultProcess) si
+	a monte. L'effetto "neutro" (nessuno scriptlet in onda, v. _defaultProcessBlock) si
 	limita infatti a fare il pan.
 
 	I tre scriptlet vedono i parametri di cfg come variabili locali e l'oggetto mem
@@ -16,12 +16,19 @@
 		init      una volta sola, quando gli script vengono applicati
 		onChange  a ogni variazione dei parametri
 		process   per ogni campione; ha in scope sample (il campione mono in
-		          ingresso) e t (indice del campione), e DEVE ritornare [left, right]
+		          ingresso) e t (indice del campione), e DEVE assegnare due
+		          numeri finiti a left e right (non un return: v. sotto)
 
-	process non e' compilata direttamente ma prodotta da una factory: i parametri
-	vengono destrutturati una volta sola nella chiusura, cosi' il ciclo per campione
-	non paga la destrutturazione. La factory viene rieseguita a ogni onChange e a
-	ogni aggiornamento di motion (setMotion), cosi' process vede sempre cx/cy freschi.
+	process non e' compilata come funzione a se': il testo dello scriptlet viene
+	immerso in un ciclo per-blocco generato intorno, cosi' l'intero render quantum
+	(tipicamente 128 campioni) resta un'unica funzione compilata da new Function,
+	che il worklet chiama una volta sola per blocco (v. setup()). E' il motivo per
+	cui process assegna left/right invece di fare return: un return dentro lo
+	scriptlet, immerso nel ciclo, uscirebbe dall'intero blocco invece che dalla
+	singola iterazione. I parametri vengono comunque destrutturati una volta sola
+	nella chiusura della factory, non ad ogni campione. La factory viene rieseguita
+	a ogni onChange e a ogni aggiornamento di motion (setMotion), cosi' process
+	vede sempre cx/cy freschi.
 
 	Posizione sul pad, tutti 0..1:
 		ux, uy   dove punta l'utente (targetx/targety nel worker). Cambiano -> onChange
@@ -78,7 +85,7 @@ let ready = false;
 // righe di preambolo iniettate prima dello script utente: servono a rimappare i
 // numeri di riga degli errori su quelli che l'utente vede nell'editor
 const INIT_PREAMBLE = 1;
-const PROCESS_PREAMBLE = 2;
+const PROCESS_PREAMBLE = 4;
 
 function init(sampleRate) {
 	cfg.sampleRate = sampleRate;
@@ -112,9 +119,14 @@ function _resolveParamNames() {
 }
 
 // effetto neutro: nessuno scriptlet utente in onda, si limita a fare il pan
-// dell'ingresso mono (equal-power, coerente col vecchio pan applicato a monte)
-function _defaultProcess(sample) {
-	return [sample * cfg.wleft, sample * cfg.wright];
+// dell'ingresso mono (equal-power, coerente col vecchio pan applicato a monte).
+// Blocco intero in un colpo solo, come processBlock, cosi' il worklet non deve
+// distinguere i due casi a monte
+function _defaultProcessBlock(input, outL, outR) {
+	for (let i = 0, len = input.length; i < len; i++) {
+		outL[i] = input[i] * cfg.wleft;
+		outR[i] = input[i] * cfg.wright;
+	}
 }
 
 /*
@@ -149,9 +161,18 @@ function setup(scripts) {
 		const _changeFunction = new Function('_', 'mem', changeText);
 
 		stage = 'process';
+		// il ciclo per-campione e' generato intorno allo scriptlet e compilato
+		// insieme (v. commento in testa al file): un return dentro lo scriptlet
+		// uscirebbe dall'intero blocco, quindi il contratto e' assegnare
+		// left/right invece di ritornarli
 		const processText = `let { ${baseVars} } = _;\n`
-			+ 'return function (sample, t) {\n'
-			+ (scripts.process || '') + '\n};';
+			+ 'return function (input, outL, outR, t0) {\n'
+			+ '\tfor (let i = 0, len = input.length; i < len; i++) {\n'
+			+ '\t\tlet sample = input[i], t = t0 + i, left, right;\n'
+			+ (scripts.process || '') + '\n'
+			+ '\t\toutL[i] = left; outR[i] = right;\n'
+			+ '\t}\n'
+			+ '};';
 		const _processFactory = new Function('_', 'mem', processText);
 
 		stage = 'onChange';
@@ -159,9 +180,17 @@ function setup(scripts) {
 
 		stage = 'process';
 		const _processFunction = _processFactory(cfg, mem);
-		const probe = _processFunction(0, 0);
-		if (!Array.isArray(probe) || probe.length < 2 || !isFinite(probe[0]) || !isFinite(probe[1]))
-			throw new Error('lo scriptlet process deve ritornare [left, right] con due numeri');
+		// collaudo su un blocco di un solo campione: l'output e' avvelenato con
+		// NaN prima della chiamata, cosi' uno scriptlet che esce presto (es. un
+		// return residuo del vecchio contratto, che qui uscirebbe dall'intero
+		// blocco invece che dalla singola iterazione, lasciando left/right mai
+		// assegnati) viene rilevato invece di leggere lo zero di un array appena
+		// allocato
+		const probeOutL = new Float32Array(1).fill(NaN);
+		const probeOutR = new Float32Array(1).fill(NaN);
+		_processFunction(new Float32Array(1), probeOutL, probeOutR, 0);
+		if (!isFinite(probeOutL[0]) || !isFinite(probeOutR[0]))
+			throw new Error('lo scriptlet process deve assegnare due numeri finiti a left e right');
 
 		changeFunction = _changeFunction;
 		processFactory = _processFactory;
@@ -215,8 +244,14 @@ function setMotion(value) {
 	}
 }
 
-function process(sample, t) {
-	return ready ? processFunction(sample, t) : _defaultProcess(sample);
+// input/outL/outR sono i Float32Array del render quantum, t0 e' il conteggio
+// campioni all'inizio del blocco. Un solo attraversamento del confine
+// worklet -> custom-effect per blocco, invece che uno per campione
+function processBlock(input, outL, outR, t0) {
+	if (ready)
+		processFunction(input, outL, outR, t0);
+	else
+		_defaultProcessBlock(input, outL, outR);
 }
 
 function errorResult(e, script) {
@@ -246,7 +281,7 @@ export const customEffect = {
 	setup,
 	setParams,
 	setMotion,
-	process,
+	processBlock,
 	isReady,
 	reset
 };

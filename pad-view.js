@@ -806,6 +806,32 @@ mousepad = (function () {
 	// Dump oscillator input/output state into the debug monitor element.
 	function debugStatus() {
 		let d = {}
+		// carico CPU, in testa: ms spesi nell'ultimo secondo (e relativo picco) in
+		// process() nel worklet (w.*) e in customMerge.doIt() nel worker (m.*) -
+		// v. monitor()/reportMonitor() in vocoder-osc.worklet.js/vocoder.js.
+		// m.heap_mb/m.gc_drops: heap del worker e conteggio dei cali di heap fra
+		// un campione e l'altro, un indizio indiretto di garbage collection (non
+		// c'e' un evento diretto "e' girato il GC"); assenti se performance.memory
+		// non esiste nel browser (n/d nel pannello, non un crash)
+		d['w.time_acc'] = oscMonitor.time_acc;
+		d['w.max_time_acc'] = oscMonitor.max_time_acc;
+		// scomposizione di w.time_acc nelle tre fasi di process() nel worklet:
+		// overlap-add dell'oscillatore, effetto (script o pan cablato con
+		// ?noeffect), delay stereo - dove va il tempo quando ?noeffect non lo cambia
+		d['w.osc_time_acc'] = oscMonitor.osc_time_acc;
+		d['w.effect_time_acc'] = oscMonitor.effect_time_acc;
+		d['w.delay_time_acc'] = oscMonitor.delay_time_acc;
+		// max_time_acc e' il picco della SOMMA per secondo: un secondo puo'
+		// sommare poco pur contenendo una singola chiamata che ha sforato il
+		// budget (render quantum nel worklet, intervallo fra due frame nel
+		// worker) e prodotto un glitch udibile - call_max_ms e' quella singola
+		// chiamata piu' lenta vista nel secondo, il numero che conta davvero
+		d['w.call_max_ms'] = oscMonitor.call_max_ms;
+		d['m.time_acc'] = workerMonitor.time_acc;
+		d['m.max_time_acc'] = workerMonitor.max_time_acc;
+		d['m.call_max_ms'] = workerMonitor.call_max_ms;
+		d['m.heap_mb'] = workerMonitor.heap_mb ?? 'n/d';
+		d['m.gc_drops'] = workerMonitor.gc_drops ?? 'n/d';
 		for (let k in oscInStatus)
 			d['i.' + k] = oscInStatus[k];
 		for (let k in oscOutStatus)

@@ -55,7 +55,7 @@ let customEdit = (function () {
 	}));
 
 	// documento di partenza quando non c'e' ancora nulla in localStorage: il
-	// crossfade X/Y, gia' conforme al contratto (process ritorna [{f,a}, ...])
+	// crossfade X/Y, gia' conforme al contratto (process chiama emit(f, a))
 	const EMPTY = {
 		name: '',
 		description: '',
@@ -64,14 +64,13 @@ let customEdit = (function () {
 			init: '',
 			onChange: '',
 			process:
-				'// process gira una volta per frame e DEVE ritornare un array di { f, a }.\n' +
+				'// process gira una volta per frame e DEVE chiamare emit(f, a) per ogni\n' +
+				'// punto dello spettro d\'uscita (non un return).\n' +
 				'// sx[i] / sy[i] = { f, a } della banda i di X / Y (i = 0 .. nbands-1).\n' +
-				'const out = [];\n' +
 				'for (let i = 0; i < nbands; i++) {\n' +
-				'\tout.push({ f: sx[i].f, a: sx[i].a * (1 - mix) });\n' +
-				'\tout.push({ f: sy[i].f, a: sy[i].a * mix });\n' +
-				'}\n' +
-				'return out;'
+				'\temit(sx[i].f, sx[i].a * (1 - mix));\n' +
+				'\temit(sy[i].f, sy[i].a * mix);\n' +
+				'}'
 		},
 		params: {},
 		paramNames: {}

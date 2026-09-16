@@ -23,7 +23,7 @@ onda, si limita a fare il pan.</p>
 		<tr><td><code>mem</code></td><td>oggetto libero che sopravvive fra una chiamata e l'altra</td></tr>
 		<tr><td><code>sampleRate</code></td><td>campioni al secondo</td></tr>
 		<tr><td><code>pan</code></td><td>il cursore Pan, da 0 a 1 - un parametro come gli altri, va applicato dallo scriptlet</td></tr>
-		<tr><td><code>wleft</code>, <code>wright</code></td><td>i pesi equal-power del pan, gia' pronti (<code>Math.cos(pan*.5*Math.PI)</code> e <code>Math.sin(pan*.5*Math.PI)</code>) - <code>return [sample * wleft, sample * wright];</code> e' il pan neutro</td></tr>
+		<tr><td><code>wleft</code>, <code>wright</code></td><td>i pesi equal-power del pan, gia' pronti (<code>Math.cos(pan*.5*Math.PI)</code> e <code>Math.sin(pan*.5*Math.PI)</code>) - <code>left = sample * wleft; right = sample * wright;</code> e' il pan neutro</td></tr>
 		<tr><td><code>p1</code> … <code>p8</code></td><td>gli otto cursori sotto agli editor, da 0 a 1, salvati con l'effetto</td></tr>
 		<tr><td><code>ux</code>, <code>uy</code></td><td>dove punta l'utente nella drag area, da 0 a 1 — un loro cambiamento rilancia <b>onChange</b></td></tr>
 		<tr><td><code>cx</code>, <code>cy</code></td><td>la posizione corrente col <i>motion</i> applicato, da 0 a 1 — cambia di continuo ma <b>non</b> rilancia onChange, leggila in <b>process</b></td></tr>
@@ -43,8 +43,9 @@ del pannello combine: si regolano qui nella modale e ogni movimento rilancia
 Per leggibilita' conviene far iniziare lo scriptlet con una riga come
 <code>const speed = p1;</code>.</p>
 
-<p><b>process</b> deve ritornare <code>[left, right]</code>, due numeri finiti.
-E' l'unico obbligo: senza quello lo script viene rifiutato.</p>
+<p><b>process</b> deve assegnare <code>left</code> e <code>right</code>, due numeri
+finiti (non un <code>return</code>: gira dentro a un ciclo generato intorno allo
+scriptlet). E' l'unico obbligo: senza quello lo script viene rifiutato.</p>
 
 <h2>Attenzione</h2>
 <p><b>process</b> viene chiamato decine di migliaia di volte al secondo sul thread

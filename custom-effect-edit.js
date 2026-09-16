@@ -51,7 +51,7 @@ let customEffectEdit = (function () {
 		scripts: {
 			init: '',
 			onChange: '',
-			process: 'return [sample * wleft, sample * wright];'
+			process: 'left = sample * wleft;\nright = sample * wright;'
 		},
 		params: {},
 		paramNames: {}
@@ -110,7 +110,7 @@ let customEffectEdit = (function () {
 	// mette l'effetto custom sempre in onda: riprende l'ultimo preset scelto
 	// se ce n'era gia' uno, altrimenti il preset di libreria neutro (solo pan,
 	// come il comportamento di default a scriptlet spento - v. custom-effect.js
-	// _defaultProcess) - cosi' "niente scelto" e "neutro" coincidono anche
+	// _defaultProcessBlock) - cosi' "niente scelto" e "neutro" coincidono anche
 	// nella UI. Va chiamata dopo che il worklet esiste (model.initAudio()).
 	async function applyDefault() {
 		const doc = _loadCurrent();

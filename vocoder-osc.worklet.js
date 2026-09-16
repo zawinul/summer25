@@ -16,9 +16,23 @@ class Vocoder extends AudioWorkletProcessor {
 		this.sampleCount = 0;
 		this.port.onmessage = event => this.onMessage(event);
 		this.port.postMessage({ type: 'created' });
+		this.time_acc = 0;
+		this.max_time_acc = 0;
+		// scomposizione di time_acc nelle tre fasi di process(): serve a capire
+		// dove va il tempo quando ?noeffect non lo cambia (v. commento in process())
+		this.osc_time_acc = 0;
+		this.effect_time_acc = 0;
+		this.delay_time_acc = 0;
+		// max_time_acc e' il picco della SOMMA per secondo, non della singola
+		// chiamata: un secondo puo' sommare poco eppure contenere una singola
+		// process() che da sola ha sforato il render quantum (~2.7ms a 48kHz/128
+		// campioni) e prodotto un click udibile - call_max_ms e' quella singola
+		// chiamata piu' lenta vista nel secondo, il numero che conta per capire
+		// se si e' davvero sforato il budget
+		this.call_max_ms = 0;
 	}
 
-	init(fftSize, overlap, _sampleRate) {
+	init(fftSize, overlap, _sampleRate, noEffect) {
 		this.fftSize = fftSize;
 		this.overlap = overlap;
 		this.sampleRate = sampleRate = _sampleRate;
@@ -26,11 +40,29 @@ class Vocoder extends AudioWorkletProcessor {
 		initDelay(sampleRate, 3 * sampleRate);
 		customEffect.init(sampleRate);
 		this.sampleCount = 0;
+		// diagnostica ?noeffect (v. app-shell.js/model.js): customEffect non gira
+		// proprio, ne' per compilare uno scriptlet ne' per il fallback col pan di
+		// default - process() fa il pan da solo, coi pesi tenuti qui
+		this.noEffect = !!noEffect;
+		this.pan = .5;
+		this.wleft = Math.cos(this.pan * .5 * Math.PI);
+		this.wright = Math.sin(this.pan * .5 * Math.PI);
 		for (let i = 0; i < overlap; i++)
 			this.outFrames[i] = this.createOutBuffer(fftSize, i * fftSize / overlap);
 
 		this.lastFrame = new Float32Array(fftSize).fill(0);
+		// scratch del render quantum per customEffect.processBlock, allocati alla
+		// prima process() (la dimensione del blocco non e' nota qui) e riusati -
+		// v. process()
+		this.blockInput = null;
+		this.blockOutL = null;
+		this.blockOutR = null;
 		this.port.postMessage({ type: 'initialized' });
+		// niente setInterval: come performance, i timer non sono garantiti in
+		// AudioWorkletGlobalScope (mancano su alcuni browser mobile - "setInterval
+		// is not defined"). Il monitor scatta da solo dentro process(), contando i
+		// campioni invece che il tempo reale
+		this.nextMonitorSample = this.sampleCount + this.sampleRate;
 	}
 
 	askForANewFrame() {
@@ -58,7 +90,7 @@ class Vocoder extends AudioWorkletProcessor {
 	async onMessage(event) {
 		let d = event.data;
 		if (d.type == 'init') {
-			this.init(d.fftSize, d.overlap, d.sampleRate);
+			this.init(d.fftSize, d.overlap, d.sampleRate, d.noEffect);
 			this.port.postMessage({ type: 'initialized' });
 		}
 		if (d.type === 'set') {
@@ -77,27 +109,55 @@ class Vocoder extends AudioWorkletProcessor {
 			setupDelay(d.value);
 		}
 
-		// scriptlet dell'audio effect: compila, collauda e riferisce l'esito
-		if (d.type === 'custom-effect') {
-			const res = customEffect.setup(d.scripts);
-			this.port.postMessage(Object.assign({ type: 'custom-effect-result', id: d.id }, res));
+		// diagnostica ?noeffect: customEffect non deve proprio girare, nemmeno
+		// per compilare/collaudare uno scriptlet mai destinato a essere usato -
+		// pan/pesi restano quelli tenuti sull'istanza (v. init())
+		if (d.type === 'custom-effect-params' && this.noEffect) {
+			if (d.value && isFinite(d.value.pan)) {
+				this.pan = d.value.pan;
+				this.wleft = Math.cos(this.pan * .5 * Math.PI);
+				this.wright = Math.sin(this.pan * .5 * Math.PI);
+			}
 		}
-		if (d.type === 'custom-effect-off') {
-			customEffect.reset();
-		}
-		if (d.type === 'custom-effect-params') {
-			const res = customEffect.setParams(d.value);
-			if (!res.ok)
-				this.port.postMessage(Object.assign({ type: 'custom-effect-error' }, res));
-		}
-		// posizione col motion applicato (cx/cy): non rilancia onChange
-		if (d.type === 'custom-effect-motion') {
-			const res = customEffect.setMotion(d.value);
-			if (!res.ok)
-				this.port.postMessage(Object.assign({ type: 'custom-effect-error' }, res));
+		else if (!this.noEffect) {
+			// scriptlet dell'audio effect: compila, collauda e riferisce l'esito
+			if (d.type === 'custom-effect') {
+				const res = customEffect.setup(d.scripts);
+				this.port.postMessage(Object.assign({ type: 'custom-effect-result', id: d.id }, res));
+			}
+			if (d.type === 'custom-effect-off') {
+				customEffect.reset();
+			}
+			if (d.type === 'custom-effect-params') {
+				const res = customEffect.setParams(d.value);
+				if (!res.ok)
+					this.port.postMessage(Object.assign({ type: 'custom-effect-error' }, res));
+			}
+			// posizione col motion applicato (cx/cy): non rilancia onChange
+			if (d.type === 'custom-effect-motion') {
+				const res = customEffect.setMotion(d.value);
+				if (!res.ok)
+					this.port.postMessage(Object.assign({ type: 'custom-effect-error' }, res));
+			}
 		}
 	}
 
+	monitor() {
+		if (this.time_acc > this.max_time_acc)
+			this.max_time_acc = this.time_acc;
+		this.port.postMessage({
+			type: 'monitor', data: {
+				time_acc: this.time_acc, max_time_acc: this.max_time_acc,
+				osc_time_acc: this.osc_time_acc, effect_time_acc: this.effect_time_acc,
+				delay_time_acc: this.delay_time_acc, call_max_ms: this.call_max_ms
+			}
+		});
+		this.time_acc = 0;
+		this.osc_time_acc = 0;
+		this.effect_time_acc = 0;
+		this.delay_time_acc = 0;
+		this.call_max_ms = 0;
+	}
 
 	/**
 	 * Questo metodo viene chiamato dal motore audio del browser ogni volta
@@ -108,36 +168,97 @@ class Vocoder extends AudioWorkletProcessor {
 	 * @returns {boolean} - true per mantenere attivo il processore
 	 */
 	process(inputs, outputs, parameters) {
+		// performance non e' garantita in AudioWorkletGlobalScope (non e' nel
+		// WorkletGlobalScope di spec, e su alcuni browser mobile manca davvero -
+		// "performance is not defined"): Date.now() e' un builtin JS puro,
+		// disponibile ovunque, e la risoluzione al ms basta per un monitor
+		// aggregato al secondo
+		const t0 = Date.now();
 		const dryOutput = outputs[VOCODER_DRY_OUTPUT];
 		const wetOuput = outputs[VOCODER_WET_OUTPUT];
 		const wetLeft = wetOuput[0];
 		const wetRight = wetOuput[1];
 		const dryMono = dryOutput[0];
+		const len = wetLeft.length;
 
-		// il try avvolge l'intero blocco, non il singolo campione: se lo scriptlet
-		// utente esplode si perde un blocco, l'effetto custom si spegne e l'audio
-		// riparte dall'effetto neutro (il solo pan) invece di fermarsi
-		try {
-			for (let i = 0; i < wetLeft.length; i++) {
-				let oscOutSample = 0;
-				for (let outFrame of this.outFrames)
-					oscOutSample += outFrame.getSample();
+		// scratch del render quantum, riusati blocco dopo blocco (la dimensione
+		// e' quasi sempre la stessa, ma non e' garantita: si riallocano solo se
+		// cambia)
+		if (!this.blockInput || this.blockInput.length != len) {
+			this.blockInput = new Float32Array(len);
+			this.blockOutL = new Float32Array(len);
+			this.blockOutR = new Float32Array(len);
+		}
+		const input = this.blockInput;
+		const outL = this.blockOutL;
+		const outR = this.blockOutR;
 
-				dryMono[i] = oscOutSample;
-				let effected = customEffect.process(oscOutSample, this.sampleCount++);
-				let delOut = doDelay(effected[0], effected[1]);
-				wetLeft[i] = delOut[0];
-				wetRight[i] = delOut[1];
+		for (let i = 0; i < len; i++) {
+			let oscOutSample = 0;
+			for (let outFrame of this.outFrames)
+				oscOutSample += outFrame.getSample();
+			dryMono[i] = oscOutSample;
+			input[i] = oscOutSample;
+		}
+		const t1 = Date.now();
+
+		// blockOutL/R sono scratch riusati, non azzerati dal motore audio come
+		// gli output veri: se uno scriptlet esce presto (un return residuo del
+		// vecchio contratto uscirebbe dall'intero blocco, non dalla singola
+		// iterazione - setup() lo respinge, ma per sicurezza lo copre anche qui)
+		// il blocco resta silenzioso invece di ripetere avanzi del blocco precedente
+		outL.fill(0);
+		outR.fill(0);
+
+		// diagnostica ?noeffect: pan cablato, customEffect.processBlock() (quindi
+		// ogni scriptlet compilato, incluso il fallback col pan di default) non
+		// gira proprio - v. app-shell.js/model.js
+		if (this.noEffect) {
+			for (let i = 0; i < len; i++) {
+				outL[i] = input[i] * this.wleft;
+				outR[i] = input[i] * this.wright;
 			}
+		}
+		// un'unica chiamata per blocco: lo scriptlet utente gira dentro
+		// customEffect (v. custom-effect.js), non piu' un attraversamento del
+		// confine worklet -> custom-effect per ogni campione
+		else try {
+			customEffect.processBlock(input, outL, outR, this.sampleCount);
 		}
 		catch (e) {
 			customEffect.reset();
+			outL.fill(0);
+			outR.fill(0);
 			this.port.postMessage({
 				type: 'custom-effect-error',
 				script: 'process',
 				message: `${e.name || 'Error'}: ${e.message}\n\nscriptlet: process\n\n${e.stack || ''}`
 			});
 		}
+		const t2 = Date.now();
+
+		for (let i = 0; i < len; i++) {
+			let delOut = doDelay(outL[i], outR[i]);
+			wetLeft[i] = delOut[0];
+			wetRight[i] = delOut[1];
+		}
+		this.sampleCount += len;
+
+		const t3 = Date.now();
+		this.osc_time_acc += t1 - t0;
+		this.effect_time_acc += t2 - t1;
+		this.delay_time_acc += t3 - t2;
+		const callMs = t3 - t0;
+		this.time_acc += callMs;
+		if (callMs > this.call_max_ms)
+			this.call_max_ms = callMs;
+		//console.log(`Block processing time: ${callMs} ms`);
+
+		if (this.sampleCount >= this.nextMonitorSample) {
+			this.monitor();
+			this.nextMonitorSample = this.sampleCount + this.sampleRate;
+		}
+
 		return true; // Continua a processare
 	}
 }

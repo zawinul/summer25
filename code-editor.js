@@ -19,7 +19,7 @@
 				name: 'my effect',
 				description: 'tremolo',        // il "commento" del preset
 				kind: 'user',                  // 'user' (sovrascrivibile) | 'library' (solo Save as)
-				scripts: { init: 'mem.phase = 0;', onChange: '', process: 'return [left, right];' }
+				scripts: { init: 'mem.phase = 0;', onChange: '', process: 'left = sample; right = sample;' }
 			},
 			help: '<h2>Come si usa</h2><p>…</p>',
 			                                    // html, oppure funzione (anche async) che lo ritorna:

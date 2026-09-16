@@ -5,12 +5,10 @@
 // niente da fare
 
 #mix:process
-const out = [];
 for (let i = 0; i < nbands; i++) {
-	out.push({ f: sx[i].f, a: sx[i].a * (1 - mix) });
-	out.push({ f: sy[i].f, a: sy[i].a * mix });
+	emit(sx[i].f, sx[i].a * (1 - mix));
+	emit(sy[i].f, sy[i].a * mix);
 }
-return out;
 
 #ΔX + Y:init
 mem.prevX = new Float32Array(nbands);
@@ -19,14 +17,12 @@ mem.prevX = new Float32Array(nbands);
 // niente da fare
 
 #ΔX + Y:process
-const out = [];
 for (let i = 0; i < nbands; i++) {
 	const dx = Math.abs(sx[i].a - mem.prevX[i]);
 	mem.prevX[i] = sx[i].a;
-	out.push({ f: sx[i].f, a: dx * (1 - mix) });
-	out.push({ f: sy[i].f, a: sy[i].a * mix });
+	emit(sx[i].f, dx * (1 - mix));
+	emit(sy[i].f, sy[i].a * mix);
 }
-return out;
 
 #X + ΔY:init
 mem.prevY = new Float32Array(nbands);
@@ -35,14 +31,12 @@ mem.prevY = new Float32Array(nbands);
 // niente da fare
 
 #X + ΔY:process
-const out = [];
 for (let i = 0; i < nbands; i++) {
 	const dy = Math.abs(sy[i].a - mem.prevY[i]);
 	mem.prevY[i] = sy[i].a;
-	out.push({ f: sx[i].f, a: sx[i].a * (1 - mix) });
-	out.push({ f: sy[i].f, a: dy * mix });
+	emit(sx[i].f, sx[i].a * (1 - mix));
+	emit(sy[i].f, dy * mix);
 }
-return out;
 
 #ΔX + ΔY:init
 mem.prevX = new Float32Array(nbands);
@@ -52,16 +46,14 @@ mem.prevY = new Float32Array(nbands);
 // niente da fare
 
 #ΔX + ΔY:process
-const out = [];
 for (let i = 0; i < nbands; i++) {
 	const dx = Math.abs(sx[i].a - mem.prevX[i]);
 	const dy = Math.abs(sy[i].a - mem.prevY[i]);
 	mem.prevX[i] = sx[i].a;
 	mem.prevY[i] = sy[i].a;
-	out.push({ f: sx[i].f, a: dx * (1 - mix) });
-	out.push({ f: sy[i].f, a: dy * mix });
+	emit(sx[i].f, dx * (1 - mix));
+	emit(sy[i].f, dy * mix);
 }
-return out;
 
 #random sine:init
 paramNames.p1 = 'left';
@@ -86,12 +78,10 @@ for (let i = 0; i < mem.n; i++) {
 }
 
 #random sine:process
-const out = [];
 for (let i = 0; i < mem.n; i++) {
-	out.push({ f: mem.freqsx[i], a: 1 - mix });
-	out.push({ f: mem.freqsy[i], a: mix });
+	emit(mem.freqsx[i], 1 - mix);
+	emit(mem.freqsy[i], mix);
 }
-return out;
 
 #X * contour(Y):init
 paramNames.p1 = 'res';
@@ -104,10 +94,8 @@ const res = p1;
 // res = risoluzione del profilo: bassa = poche mosse ampie, alta = segue ogni banda
 const envelopeY = contour(sy, res);
 contourDisplay.y = envelopeY;
-const out = [];
 for (let i = 0; i < nbands; i++)
-	out.push({ f: sx[i].f, a: sx[i].a * envelopeY(sx[i].f) });
-return out;
+	emit(sx[i].f, sx[i].a * envelopeY(sx[i].f));
 
 #Y * contour(X):init
 paramNames.p1 = 'res';
@@ -120,7 +108,5 @@ const res = p1;
 // res = risoluzione del profilo: bassa = poche mosse ampie, alta = segue ogni banda
 const envelopeX = contour(sx, res);
 contourDisplay.x = envelopeX;
-const out = [];
 for (let i = 0; i < nbands; i++)
-	out.push({ f: sy[i].f, a: sy[i].a * envelopeX(sy[i].f) });
-return out;
+	emit(sy[i].f, sy[i].a * envelopeX(sy[i].f));

@@ -16,6 +16,8 @@ let waveX, waveY;
 let waveXname, waveYname;
 let oscInStatus = {};
 let oscOutStatus = {};
+let oscMonitor = {};
+let workerMonitor = {};
 let vocoderOscillatorNode;
 let presetName;
 let isSuspended = true;
@@ -107,7 +109,8 @@ model = (function () {
 			type: 'init',
 			sampleRate: audioContext.sampleRate,
 			fftSize,
-			overlap
+			overlap,
+			noEffect: !!window.APP_NO_EFFECT
 		});
 		await oscInitialized.promise;
 		log('initVocoderOscillator: osc initialized');
@@ -135,7 +138,8 @@ model = (function () {
 			type: 'init',
 			sampleRate: audioContext.sampleRate,
 			fftSize,
-			overlap
+			overlap,
+			noMerge: !!window.APP_NO_MERGE
 		});
 		await workerInitialized.promise;
 		log('Worker vocoder inizializzato');
@@ -188,6 +192,9 @@ model = (function () {
 		if (d.type == 'custom-effect-result' || d.type == 'custom-effect-error') {
 			customEffectEdit.onWorkletMessage(d);
 		}
+		if (d.type == 'monitor') {
+			oscMonitor = d.data;
+		}
 	}
 
 
@@ -206,6 +213,9 @@ model = (function () {
 		if (d.type == 'custom-merge-result' || d.type == 'custom-merge-error') {
 			customEdit.onWorkletMessage(d);
 		}
+		if (d.type == 'monitor') {
+			workerMonitor = d.data;
+		}
 		if (d.type == 'osc-in-status') {
 			oscInStatus = d.data;
 		}
@@ -220,11 +230,17 @@ model = (function () {
 				type: 'new-frame',
 				data: d.data
 			});
-			let size = view.getMeterSize();
-			vocoderWorker.postMessage({
-				type: 'graph-data-request',
-				size: size
-			});
+			// situazione mobile: .meters e' display:none (v. .no-fullscreen in
+			// situations/mobile/style.less), non ha senso chiedere al worker di
+			// calcolare i dati dei meter e poi disegnarli su canvas nascosti -
+			// tolgono CPU proprio sul percorso critico dei frame audio
+			if (window.APP_SITUATION != 'mobile') {
+				let size = view.getMeterSize();
+				vocoderWorker.postMessage({
+					type: 'graph-data-request',
+					size: size
+				});
+			}
 			voc_received++;
 			//console.log(`voc_requested: ${voc_requested}, voc_received: ${voc_received}`)
 
@@ -348,8 +364,18 @@ model = (function () {
 		}
 	}
 
+	// il delay stereo vive nel worklet (stereo-delay.js), non nel worker: va
+	// azzerato mandando 'set' con clearDelay al port dell'oscillatore, non
+	// 'set-status' al worker (che lo assorbiva silenziosamente dentro inparams
+	// senza mai raggiungere il worklet - il delay non veniva mai davvero pulito
+	// cambiando preset, la coda del preset precedente restava a circolare)
+	function clearVocoderDelay() {
+		if (vocoderOscillatorNode)
+			vocoderOscillatorNode.port.postMessage({ type: 'set', value: {}, clearDelay: true });
+	}
+
 	function restoreBytes(arrayBuffer) {
-		vocoderWorker.postMessage({ type: 'set-status', data: { clearDelay: true } })
+		clearVocoderDelay();
 		const jsonBytes = new Uint8Array(arrayBuffer);
 
 		for (let i = 0; i < fileMagic.length; i++) {
@@ -382,7 +408,7 @@ model = (function () {
 		waveY = new Float32Array(yBuffer);
 		restoreDataV2(json);
 		setTimeout(sendAllParameters, 1);
-		vocoderWorker.postMessage({ type: 'set-status', data: { clearDelay: true } })
+		clearVocoderDelay();
 
 		return true;
 
