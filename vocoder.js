@@ -398,6 +398,11 @@ function segmentSpectralTransformLin(freq, amp, band, params) {
 
 
 
+// oggetto { a, f } riusato fra le chiamate: segmentSpectralTransformLog gira
+// una volta per banda dentro spectralTransform() (fino a fftSize/2+1 volte a
+// frame, ogni frame), va letto subito e non conservato fra una chiamata e la
+// successiva.
+const segmentSpectralTransformLogOut = { a: 0, f: 0 };
 function segmentSpectralTransformLog(freq, amp, band, params) {
 	let normf = normalizeFreqLog(freq);
 	let ampOut = 0, freqOut = freq;
@@ -412,7 +417,9 @@ function segmentSpectralTransformLog(freq, amp, band, params) {
 			break;
 		}
 	}
-	return { a: ampOut, f: freqOut }
+	segmentSpectralTransformLogOut.a = ampOut;
+	segmentSpectralTransformLogOut.f = freqOut;
+	return segmentSpectralTransformLogOut;
 }
 
 let drawData;
@@ -509,11 +516,13 @@ function setwave(index, buffer) {
 	let right = len;
 	let ph = 0;
 
+	const analyzeAtPoint = createSimplifiedAnalysisAtPoint();
+
 	function getAnalizedFrame(normPh) {
 		let ph = Math.round(left + normPh * (right - left));
 		ph = ph % len;
 		//log('gaf', ph );
-		return simplifiedAnalysisAtPoint(data, ph);
+		return analyzeAtPoint(data, ph);
 	}
 	let w = { data, len, left, right, getAnalizedFrame, ph };
 	if (index == 'y')

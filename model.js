@@ -18,6 +18,7 @@ let oscInStatus = {};
 let oscOutStatus = {};
 let oscMonitor = {};
 let workerMonitor = {};
+let playbackStats = {};
 let vocoderOscillatorNode;
 let presetName;
 let isSuspended = true;
@@ -54,6 +55,16 @@ model = (function () {
 
 		try {
 			audioContext = new (window.AudioContext || window.webkitAudioContext)();
+			window.ctx = audioContext; // debug: accesso globale all'AudioContext
+			// playbackStats (se supportato dal browser): contatori di glitch
+			// lato output device, letti a intervalli e mostrati in testa al
+			// pannello debug - v. debugStatus() in pad-view.js
+			if (audioContext.playbackStats == undefined)
+				alert('playbackStats non supportato da questo browser');
+			else
+				setInterval(() => {
+					playbackStats = audioContext.playbackStats;
+				}, 1000);
 			await audioContext.suspend();
 
 			const lib = initCommon(fftSize, overlap, audioContext.sampleRate);
@@ -75,10 +86,12 @@ model = (function () {
 			vocoderOscillatorNode.connect(reverb.inputNode, VOCODER_WET_OUTPUT, 0);
 
 
-			vocoderOscillatorNode.connect(recorder.node, VOCODER_DRY_OUTPUT, RECORDER_DRY_INPUT);
+			if (recorder.node)
+				vocoderOscillatorNode.connect(recorder.node, VOCODER_DRY_OUTPUT, RECORDER_DRY_INPUT);
 			reverb.outputNode.connect(masterGainNode);
 
-			masterGainNode.connect(recorder.node, 0, RECORDER_WET_INPUT);
+			if (recorder.node)
+				masterGainNode.connect(recorder.node, 0, RECORDER_WET_INPUT);
 			masterGainNode.connect(audioContext.destination);
 
 		}
@@ -247,6 +260,7 @@ model = (function () {
 		}
 		if (d.type == 'graph-data') {
 			let graphData = d.data;
+			log('graph data received');
 			//log({graphData});
 			window.graphData = graphData;
 			view.drawMeters(graphData);

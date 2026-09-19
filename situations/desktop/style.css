@@ -90,6 +90,9 @@ body {
   border: 1px solid #a0a0a0;
   border-radius: 2px;
 }
+.no-record .container .controls.recorder-controls {
+  display: none;
+}
 .container div.volume {
   display: inline;
   color: #007bff;

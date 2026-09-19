@@ -20,6 +20,10 @@
 			             f = frequenza reale della banda (centro + deviazione di
 			             fase), a = magnitude. Riusati fra i frame: leggerli, non
 			             conservarne i riferimenti.
+			sm           come sx/sy, ma l'uscita del merge del frame PRECEDENTE,
+			             gia' compattata per banda (stesso { f, a } per banda, non
+			             i punti grezzi passati a emit). Al primo frame a = 0 per
+			             ogni banda. Riusato fra i frame come sx/sy.
 			mix          crossfade X/Y (0..1), alias merge
 			p1..p8       gli otto parametri utente della modale (0..1, salvati col preset)
 			mousex/mousey, t, count
@@ -139,6 +143,7 @@ let customMerge = (function () {
 		mousey: .5,
 		sx: [],
 		sy: [],
+		sm: [],
 		randomizer: null,
 		contour,
 		contourDisplay: { x: null, y: null, m: null },
@@ -209,6 +214,7 @@ let customMerge = (function () {
 		// array di input riusati: un oggetto per banda, indice === banda
 		cfg.sx = Array.from({ length: cfg.nbands }, () => ({ f: 0, a: 0 }));
 		cfg.sy = Array.from({ length: cfg.nbands }, () => ({ f: 0, a: 0 }));
+		cfg.sm = Array.from({ length: cfg.nbands }, () => ({ f: 0, a: 0 }));
 
 		cfg.randomizer = randomizer;
 
@@ -343,13 +349,18 @@ let customMerge = (function () {
 
 	function doIt(frame1, frame2, outFrame, mousex, mousey, merge) {
 		const nbands = cfg.nbands;
-		const { sx, sy } = cfg;
+		const { sx, sy, sm } = cfg;
 
+		// sm va letto PRIMA che il ciclo qui sotto (o quello di ricostruzione piu'
+		// sotto) sovrascriva outFrame: e' ancora l'uscita compattata del merge
+		// del frame precedente, nello stesso formato { f, a } di sx/sy
 		for (let i = 0; i < nbands; i++) {
 			sx[i].f = calcolaFrequenzaDaDifferenzaFase(i, faseAttesa[i] + frame1.phaseDeviation[i]);
 			sy[i].f = calcolaFrequenzaDaDifferenzaFase(i, faseAttesa[i] + frame2.phaseDeviation[i]);
+			sm[i].f = calcolaFrequenzaDaDifferenzaFase(i, faseAttesa[i] + outFrame.phaseDeviation[i]);
 			sx[i].a = frame1.magnitudes[i];
 			sy[i].a = frame2.magnitudes[i];
+			sm[i].a = outFrame.magnitudes[i];
 		}
 
 		cfg.t = Date.now() - cfg.t0;

@@ -48,7 +48,7 @@ class Vocoder extends AudioWorkletProcessor {
 		this.wleft = Math.cos(this.pan * .5 * Math.PI);
 		this.wright = Math.sin(this.pan * .5 * Math.PI);
 		for (let i = 0; i < overlap; i++)
-			this.outFrames[i] = this.createOutBuffer(fftSize, i * fftSize / overlap);
+			this.outFrames[i] = this.createOutBuffer(fftSize, i, i * fftSize / overlap);
 
 		this.lastFrame = new Float32Array(fftSize).fill(0);
 		// scratch del render quantum per customEffect.processBlock, allocati alla
@@ -69,7 +69,7 @@ class Vocoder extends AudioWorkletProcessor {
 		this.port.postMessage({ type: 'new-frame-request' });
 	}
 
-	createOutBuffer(size, initialPh) {
+	createOutBuffer(size, i, initialPh) {
 		let oscillator = this;
 		let ph = initialPh;
 		let data = new Float32Array(size).fill(0);
@@ -79,7 +79,8 @@ class Vocoder extends AudioWorkletProcessor {
 			if (ph >= data.length) {
 				ph = 0;
 				data.set(oscillator.lastFrame);
-				oscillator.askForANewFrame();
+				//if (i==0 || i==2)
+					oscillator.askForANewFrame();
 			}
 			return ret;
 		}
@@ -103,6 +104,7 @@ class Vocoder extends AudioWorkletProcessor {
 			this.lastFrame.set(d.data)
 		}
 		if (d.type === 'dump-request') {
+			console.log('dump-request received');
 			this.port.postMessage({ type: 'dump', data: { frames: this.outFrames, lastFrame: this.lastFrame } });
 		}
 		if (d.type === 'set-delay') {
@@ -184,7 +186,7 @@ class Vocoder extends AudioWorkletProcessor {
 		// scratch del render quantum, riusati blocco dopo blocco (la dimensione
 		// e' quasi sempre la stessa, ma non e' garantita: si riallocano solo se
 		// cambia)
-		if (!this.blockInput || this.blockInput.length != len) {
+		if (!this.blockInput || this.blockInput.length < len) {
 			this.blockInput = new Float32Array(len);
 			this.blockOutL = new Float32Array(len);
 			this.blockOutR = new Float32Array(len);
@@ -207,8 +209,8 @@ class Vocoder extends AudioWorkletProcessor {
 		// vecchio contratto uscirebbe dall'intero blocco, non dalla singola
 		// iterazione - setup() lo respinge, ma per sicurezza lo copre anche qui)
 		// il blocco resta silenzioso invece di ripetere avanzi del blocco precedente
-		outL.fill(0);
-		outR.fill(0);
+		// outL.fill(0);
+		// outR.fill(0);
 
 		// diagnostica ?noeffect: pan cablato, customEffect.processBlock() (quindi
 		// ogni scriptlet compilato, incluso il fallback col pan di default) non
@@ -234,6 +236,7 @@ class Vocoder extends AudioWorkletProcessor {
 				script: 'process',
 				message: `${e.name || 'Error'}: ${e.message}\n\nscriptlet: process\n\n${e.stack || ''}`
 			});
+			console.log(e);
 		}
 		const t2 = Date.now();
 

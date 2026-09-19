@@ -806,6 +806,14 @@ mousepad = (function () {
 	// Dump oscillator input/output state into the debug monitor element.
 	function debugStatus() {
 		let d = {}
+		// audioContext.playbackStats (se supportato dal browser): contatori
+		// di glitch lato output device - frame "fallback" inseriti per underrun
+		// su durata totale - campionati ogni secondo da initAudio() in model.js.
+		// In testa perche' indica se un glitch viene dal device audio di sistema
+		// piuttosto che dalla nostra pipeline (worklet/worker qui sotto)
+		for (let k in playbackStats)
+			if (typeof playbackStats[k] === 'number')
+				d['a.' + k] = playbackStats[k];
 		// carico CPU, in testa: ms spesi nell'ultimo secondo (e relativo picco) in
 		// process() nel worklet (w.*) e in customMerge.doIt() nel worker (m.*) -
 		// v. monitor()/reportMonitor() in vocoder-osc.worklet.js/vocoder.js.
@@ -832,10 +840,10 @@ mousepad = (function () {
 		d['m.call_max_ms'] = workerMonitor.call_max_ms;
 		d['m.heap_mb'] = workerMonitor.heap_mb ?? 'n/d';
 		d['m.gc_drops'] = workerMonitor.gc_drops ?? 'n/d';
-		for (let k in oscInStatus)
-			d['i.' + k] = oscInStatus[k];
-		for (let k in oscOutStatus)
-			d['o.' + k] = oscOutStatus[k];
+		// for (let k in oscInStatus)
+		// 	d['i.' + k] = oscInStatus[k];
+		// for (let k in oscOutStatus)
+		// 	d['o.' + k] = oscOutStatus[k];
 
 		function getVal(k) {
 			if (typeof (d[k]) == 'number') return d[k].toFixed(4);

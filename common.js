@@ -72,6 +72,14 @@ function initCommon(fftSize, overlap, sampleRate) {
 
 	let fft = new FFT(fftSize);
 
+	// storage riusato fra le chiamate da simplified_phaseVocoderToComplexSpectrum/
+	// simplifiedResynthesize: una sola chiamata a frame (fillNextFrame in
+	// vocoder.js), mai reentrante, quindi un buffer condiviso per istanza va bene.
+	// Ogni ciclo li riscrive per intero (loop bande + fft.completeSpectrum,
+	// fft.inverseTransform), quindi non serve azzerarli a ogni chiamata.
+	const resynthComplexSpectrum = fft.createComplexArray();
+	const resynthTimeDomainFrame = fft.createComplexArray();
+
 	const window = createHammingWindow(windowSize);
 
 
@@ -111,20 +119,26 @@ function initCommon(fftSize, overlap, sampleRate) {
 		return band * freqPerBin;
 	}
 
+	// coppia [band, phaseDeviation] riusata fra le chiamate: chiamata per banda
+	// dentro transpose()/spectralTransform() (fino a fftSize/2+1 volte a frame),
+	// va letta subito e non conservata fra una chiamata e la successiva.
+	const frequencyToPhaseDeviationOut = [0, 0];
 	function frequencyToPhaseDeviation(frequency) {
 		const band = frequencyToBand(frequency);
 		let freqDeviationHz = frequency - binCenterFreqHz(band);
 		let expectedPhase_Delta = twoPi * hopSize * band / fftSize;
 		let phaseDeviation = twoPi * freqDeviationHz / hopSizeHz;
 		// let phase_Delta = normalize(expectedPhase_Delta + phaseDeviation);
-		return [band, phaseDeviation];
+		frequencyToPhaseDeviationOut[0] = band;
+		frequencyToPhaseDeviationOut[1] = phaseDeviation;
+		return frequencyToPhaseDeviationOut;
 	}
 
 
 
 	function simplified_phaseVocoderToComplexSpectrum(magnitudes, phaseDeviation) {
 
-		const complexSpectrum = fft.createComplexArray();
+		const complexSpectrum = resynthComplexSpectrum;
 
 		for (let k = 0; k < magnitudes.length; k++) {
 
@@ -138,53 +152,72 @@ function initCommon(fftSize, overlap, sampleRate) {
 
 	}
 
-	function simplifiedAnalysisAtPoint(signal, point) {
-		const len = signal.length;
-		const modlen = x => { while (x < 0) x += len; while (x >= len) x -= len; return x; };
-		let window = simplifiedAnalysisAtPoint.window;
-		if (!window)
-			window = simplifiedAnalysisAtPoint.window = createHammingWindow(windowSize);
+	
+	function modlen(x, len) {
+		while (x < 0) x += len;
+		while (x >= len) x -= len;
+		return x;
+	}
 
-		let start1 = modlen(Math.round(point + len - windowSize / 2 - hopSize / 2));
-		let start2 = modlen(start1 + hopSize);
+	// factory: alloca staticamente tutto il necessario (slice, spettri, output)
+	// cosicche' la funzione ritornata non faccia mai "new" ad ogni chiamata.
+	// Istanze diverse (una per wave X, una per wave Y) hanno array distinti.
+	function createSimplifiedAnalysisAtPoint() {
+		const window = createHammingWindow(windowSize);
+		const nbins = fftSize / 2 + 1;
 
-		// analizza 2 slice a 1 hop di distanza per poter fare la differenza e calcolare la ph voc
-		let analized = [start1, start2].map(start => {
-			let slice = new Float32Array(windowSize + 1);
-			for (let i = 0; i <= windowSize; i++)
-				slice[i] = signal[modlen(start + i + len)] * window[i];
-			let complexSpectrum = fft.createComplexArray();
-			fft.realTransform(complexSpectrum, slice);
-			fft.completeSpectrum(complexSpectrum);
-			let magnitudes = new Float32Array(fftSize / 2 + 1);
-			let phases = new Float32Array(fftSize / 2 + 1);
-			for (let k = 0; k < fftSize / 2 + 1; k++) {
-				const re = complexSpectrum[2 * k];
-				const im = complexSpectrum[2 * k + 1];
+		const starts = new Int32Array(2);
+		const slices = [new Float32Array(windowSize + 1), new Float32Array(windowSize + 1)];
+		const complexSpectrums = [fft.createComplexArray(), fft.createComplexArray()];
+		const phasesArr = [new Float32Array(nbins), new Float32Array(nbins)];
+		const magnitudes2 = new Float32Array(nbins);
 
-				if (start == start2) // è inutile calcolare la prima magnitude
-					magnitudes[k] = Math.sqrt(re * re + im * im);
-				phases[k] = Math.atan2(im, re);
+		const outMagnitudes = new Float32Array(nbins);
+		const outPhaseDeviation = new Float32Array(nbins);
+		const result = { magnitudes: outMagnitudes, phaseDeviation: outPhaseDeviation };
+
+		return function simplifiedAnalysisAtPoint(signal, point) {
+			const len = signal.length;
+
+			starts[0] = modlen(Math.round(point + len - windowSize / 2 - hopSize / 2), len);
+			starts[1] = modlen(starts[0] + hopSize, len);
+
+			// analizza 2 slice a 1 hop di distanza per poter fare la differenza e calcolare la ph voc
+			for (let s = 0; s < 2; s++) {
+				const start = starts[s];
+				const slice = slices[s];
+				for (let i = 0; i <= windowSize; i++)
+					slice[i] = signal[modlen(start + i + len, len)] * window[i];
+				const complexSpectrum = complexSpectrums[s];
+				fft.realTransform(complexSpectrum, slice);
+				fft.completeSpectrum(complexSpectrum);
+				const phases = phasesArr[s];
+				for (let k = 0; k < nbins; k++) {
+					const re = complexSpectrum[2 * k];
+					const im = complexSpectrum[2 * k + 1];
+
+					if (s == 1) // è inutile calcolare la prima magnitude
+						magnitudes2[k] = Math.sqrt(re * re + im * im);
+					phases[k] = Math.atan2(im, re);
+				}
 			}
-			return { magnitudes, phases }
-		});
 
-		let magnitudes = [], phaseDeviation = [];
-		for (let i = 0; i < fftSize / 2 + 1; i++) {
-			magnitudes[i] = analized[1].magnitudes[i];
-			let ph_diff = normalize(analized[1].phases[i] - analized[0].phases[i]);
-			phaseDeviation[i] = normalize(ph_diff - faseAttesa[i]);
-			//deltaPh[i] = normalize(analized[1].phases[i] - analized[0].phases[i]);
+			const phases1 = phasesArr[0], phases2 = phasesArr[1];
+			for (let i = 0; i < nbins; i++) {
+				outMagnitudes[i] = magnitudes2[i];
+				let ph_diff = normalize(phases2[i] - phases1[i]);
+				let phaseDeviation = normalize(ph_diff - faseAttesa[i]);
 
+				// per evitare "danni"
+				if (Number.isNaN(phaseDeviation))
+					phaseDeviation = 0;
+				if (Number.isNaN(outMagnitudes[i]))
+					phaseDeviation = 0;
+				outPhaseDeviation[i] = phaseDeviation;
+			}
 
-			// per evitare "danni"
-			if (Number.isNaN(phaseDeviation[i]))
-				phaseDeviation[i] = 0;
-			if (Number.isNaN(magnitudes[i]))
-				phaseDeviation[i] = 0;
-		}
-
-		return { magnitudes, phaseDeviation };
+			return result;
+		};
 	}
 
 	function transpose(magnitudes, phaseDeviation, freqFunction) {
@@ -224,7 +257,7 @@ function initCommon(fftSize, overlap, sampleRate) {
 			outm = spectralTransform.outm = new Float32Array(magnitudes.length);
 		let outphdev = spectralTransform.outph;
 		if (!outphdev)
-			outphdev = new Float32Array(phaseDeviation.length);
+			outphdev = spectralTransform.outph = new Float32Array(phaseDeviation.length);
 
 		outm.fill(0);
 		outphdev.fill(0);
@@ -251,7 +284,7 @@ function initCommon(fftSize, overlap, sampleRate) {
 		let complexSpectrum = simplified_phaseVocoderToComplexSpectrum(magnitudes, phaseDeviation);
 		fft.completeSpectrum(complexSpectrum);
 
-		const timeDomainFrame = fft.createComplexArray();
+		const timeDomainFrame = resynthTimeDomainFrame;
 		fft.inverseTransform(timeDomainFrame, complexSpectrum);
 		outArea.fill(0);
 		for (let j = 0; j < windowSize; j++)
@@ -429,6 +462,11 @@ function initCommon(fftSize, overlap, sampleRate) {
 	 * @param {number} frequenzaHz - Frequenza target in Hz
 	 * @returns {{indiceBanda: number, diffFase: number}}
 	 */
+	// terna [indiceBanda, diffFase, deviazioneNecessaria] riusata fra le
+	// chiamate: in custom-merge.js:doIt() viene chiamata una volta per punto
+	// emesso (potenzialmente migliaia a frame) piu' una volta per banda, va
+	// letta subito e non conservata fra una chiamata e la successiva.
+	const calcolaIndiceEDifferenzaFaseDaFrequenzaOut = [0, 0, 0];
 	function calcolaIndiceEDifferenzaFaseDaFrequenza(frequenzaHz) {
 		// Quantizzazione al bin più vicino.
 		// NOTA: se la frequenza cade oltre ±π/2 dal centro del bin originale,
@@ -445,7 +483,10 @@ function initCommon(fftSize, overlap, sampleRate) {
 		// restituirà ESATTAMENTE frequenzaHz.
 		const diffFase = normalizzaFase(faseAttesa[indiceBanda] + deviazioneNecessaria, faseAttesa[indiceBanda]);
 
-		return  [indiceBanda, diffFase, deviazioneNecessaria];
+		calcolaIndiceEDifferenzaFaseDaFrequenzaOut[0] = indiceBanda;
+		calcolaIndiceEDifferenzaFaseDaFrequenzaOut[1] = diffFase;
+		calcolaIndiceEDifferenzaFaseDaFrequenzaOut[2] = deviazioneNecessaria;
+		return calcolaIndiceEDifferenzaFaseDaFrequenzaOut;
 	}
 
 
@@ -475,7 +516,7 @@ function initCommon(fftSize, overlap, sampleRate) {
 		createHammingWindow, normalize,
 		fft, fftSize, windowSize, overlap, hopSize,
 		doPhaseVocoder, simplifiedPhaseVocoder,
-		simplifiedAnalysisAtPoint, simplifiedResynthesize,
+		createSimplifiedAnalysisAtPoint, simplifiedResynthesize,
 		// complexSpectrumToPhaseVocoder, phaseVocoderToComplexSpectrum,
 		//simplified_complexSpectrumToPhaseVocoder,
 		simplified_phaseVocoderToComplexSpectrum,

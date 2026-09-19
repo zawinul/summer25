@@ -43,6 +43,8 @@ function FFT(size) {
 // module.exports = FFT;
 
 FFT.prototype.fromComplexArray = function fromComplexArray(complex, storage) {
+	if (!storage)
+		console.log('FFT: No storage provided for fromComplexArray');
   var res = storage || new Array(complex.length >>> 1);
   for (var i = 0; i < complex.length; i += 2)
     res[i >>> 1] = complex[i];
@@ -50,6 +52,7 @@ FFT.prototype.fromComplexArray = function fromComplexArray(complex, storage) {
 };
 
 FFT.prototype.createComplexArray = function createComplexArray() {
+	console.log('FFT: Creating complex array');
   const res = new Array(this._csize);
   for (var i = 0; i < res.length; i++)
     res[i] = 0;
@@ -57,6 +60,8 @@ FFT.prototype.createComplexArray = function createComplexArray() {
 };
 
 FFT.prototype.toComplexArray = function toComplexArray(input, storage) {
+	if (!storage)
+		console.log('FFT: No storage provided for toComplexArray');
   var res = storage || this.createComplexArray();
   for (var i = 0; i < res.length; i += 2) {
     res[i] = input[i >>> 1];

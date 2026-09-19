@@ -12,7 +12,8 @@ const SLICESIZE = 100000; // size of a single slice
  * @param {HTMLCanvasElement} canvas - Canvas element for visualization
  */
 async function initRecorder(audioContext, canvas) {
-	await audioContext.audioWorklet.addModule('recorder.worklet.js');
+	if (!window.APP_NO_RECORD)
+		await audioContext.audioWorklet.addModule('recorder.worklet.js');
 
 	// Buffer for recording
 	let recWetLeft, recWetRight, recDry;
@@ -35,15 +36,17 @@ async function initRecorder(audioContext, canvas) {
 	/**
 	 * AudioWorkletNode for audio processing
 	 */
-	const node = new AudioWorkletNode(audioContext, 's25-recorder-worklet', {
-		numberOfInputs: 2,
-		numberOfOutputs: 0,
-		channelCountMode: 'max',
-		channelInterpretation: 'speakers'
-	});
-
-	// Message handler from worklet
-	node.port.onmessage = evt => onRecorderMessage(evt);
+	let node = null;
+	if (!window.APP_NO_RECORD) {
+		node = new AudioWorkletNode(audioContext, 's25-recorder-worklet', {
+			numberOfInputs: 2,
+			numberOfOutputs: 0,
+			channelCountMode: 'max',
+			channelInterpretation: 'speakers'
+		});
+		// Message handler from worklet
+		node.port.onmessage = evt => onRecorderMessage(evt);
+	}
 
 	/**
 	 * Creates a new empty slice
@@ -91,7 +94,7 @@ async function initRecorder(audioContext, canvas) {
 		recWetRight = [newSlice()];
 		recDry = [newSlice()];
 		curSpace = SLICESIZE;
-		drawSize = 60*audioContext.sampleRate;
+		drawSize = 60 * audioContext.sampleRate;
 
 		recCursor = 0;
 		graphMin.fill(0);
@@ -128,9 +131,9 @@ async function initRecorder(audioContext, canvas) {
 
 			// If the buffer is full, extend the buffer by half
 			if (recCursor >= drawSize) {
-				console.log('incrementDrawSize: ' + drawSize + ' → ' + (drawSize*1.5));
+				console.log('incrementDrawSize: ' + drawSize + ' → ' + (drawSize * 1.5));
 				drawSize = Math.round(drawSize * 1.5);
-				const relPos = Math.round(graphLen/1.5);
+				const relPos = Math.round(graphLen / 1.5);
 				graphMin.fill(0, relPos);
 				graphMax.fill(0, relPos);
 				redrawOldSamples();
@@ -154,7 +157,7 @@ async function initRecorder(audioContext, canvas) {
 				const l = read(recWetLeft, wpos);
 				const r = read(recWetRight, wpos);
 				graphMin[gpos] = Math.min(graphMin[gpos], l, r);
-				graphMax[gpos] = Math.max(graphMax[gpos], l, r );
+				graphMax[gpos] = Math.max(graphMax[gpos], l, r);
 
 				if (cur >= end) return;
 			}

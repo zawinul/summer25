@@ -132,6 +132,14 @@
 		if (window.APP_NO_MERGE)
 			log('diagnostica: custom merge escluso (?nomerge)');
 
+		// ?norecord disattiva il modulo di registrazione (worklet incluso) e
+		// la sua finestrella: la situazione "mobile" lo implica sempre
+		window.APP_NO_RECORD = params.has('norecord') || name == 'mobile';
+		if (window.APP_NO_RECORD)
+			document.body.classList.add('no-record');
+		if (params.has('norecord'))
+			log('diagnostica: recorder escluso (?norecord)');
+
 		let html = await fetch(situation.html).then(r => r.text());
 		document.body.insertAdjacentHTML('beforeend', html);
 

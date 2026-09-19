@@ -17,6 +17,7 @@ frame per frame. Formano un blocco unico: si provano e si salvano insieme.</p>
 <table>
 	<tbody>
 		<tr><td><code>sx</code>, <code>sy</code></td><td>array di <code>nbands</code> oggetti <code>{ f, a }</code>, uno per banda: <code>f</code> = frequenza reale della banda, <code>a</code> = ampiezza. Riusati fra i frame.</td></tr>
+		<tr><td><code>sm</code></td><td>come <code>sx</code>/<code>sy</code>, ma l'uscita del merge del frame <b>precedente</b>, gia' compattata per banda (un <code>{ f, a }</code> per banda, non i punti grezzi passati a <code>emit</code>). Al primo frame <code>a</code> vale 0 per ogni banda. Riusato fra i frame.</td></tr>
 		<tr><td><code>nbands</code></td><td>numero di bande (met&agrave; della FFT)</td></tr>
 		<tr><td><code>sampleRate</code></td><td>campioni al secondo</td></tr>
 		<tr><td><code>mix</code></td><td>il cursore mix X/Y, da 0 a 1 (alias <code>merge</code>)</td></tr>

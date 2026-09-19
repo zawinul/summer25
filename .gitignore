@@ -11,7 +11,9 @@ data/presets/
 data/waves/
 ir/
 
-
+# https
+cert.pem
+key.pem
 
 # File temporanei e cache
 *.tmp

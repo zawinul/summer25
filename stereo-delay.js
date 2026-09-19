@@ -20,6 +20,11 @@ let delParams = {
 let wcur = 0;
 let leftFilteredFeedback = 0, rightFilteredFeedback = 0;
 
+// coppia [outl, outr] riusata fra le chiamate: _delay gira una volta per
+// campione audio dentro process() del worklet (migliaia al secondo), va
+// letta subito e non conservata fra una chiamata e la successiva.
+const delayOut = [0, 0];
+
 function _delay(leftInput, rightInput) {
 	let ldelSamples = Math.round(delParams.ldelay * sampleRate);
 	let rdelSamples = Math.round(delParams.rdelay * sampleRate);
@@ -49,7 +54,9 @@ function _delay(leftInput, rightInput) {
 	wcur = (wcur + 1) % delSize;
 	let outl = leftInput * (1 - delParams.mix) + leftDelayOut * delParams.mix;
 	let outr = rightInput * (1 - delParams.mix) + rightDelayOut * delParams.mix;
-	return [outl, outr];
+	delayOut[0] = outl;
+	delayOut[1] = outr;
+	return delayOut;
 }
 
 export function initDelay(sr, size) {

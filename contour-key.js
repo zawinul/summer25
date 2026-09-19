@@ -3,7 +3,7 @@
 	equispaziati in chiave (numero di nota MIDI), non in banda/Hz.
 
 	Usata da custom-merge.js per il contour() offerto agli scriptlet. Non
-	sostituisce calcolaProfiloSpettrale (contour.js, oggi senza altri usi):
+	sostituisce createCalcolaProfiloSpettrale (contour.js, oggi senza altri usi):
 	questa e' un algoritmo diverso, per un altro uso.
 
 	Perche' in chiave e non in Hz: le bande FFT sono equispaziate in Hz, quindi
