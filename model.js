@@ -25,7 +25,6 @@ let isSuspended = true;
 let demoWaves;
 let recorder;
 let reverb;
-let spectralData;
 
 let voc_requested = 0;
 let voc_received = 0;
@@ -46,6 +45,7 @@ model = (function () {
 	let workerInitialized = Promise.withResolvers();
 
 	let masterGainNode;
+	let playbackStatsInterval;
 
 	const jsonTerminator = '###\n';
 	const fileMagic = '%S25P';
@@ -62,7 +62,7 @@ model = (function () {
 			if (audioContext.playbackStats == undefined)
 				alert('playbackStats non supportato da questo browser');
 			else
-				setInterval(() => {
+				playbackStatsInterval = setInterval(() => {
 					playbackStats = audioContext.playbackStats;
 				}, 1000);
 			await audioContext.suspend();
@@ -99,6 +99,44 @@ model = (function () {
 			log(e);
 			alert('Errore: ' + e);
 		}
+	}
+
+	// Rilascia le risorse pesanti (AudioContext, worker, worklet, timer) prima
+	// che la pagina venga scaricata - v. window 'pagehide' in fondo al file.
+	// Serve soprattutto su mobile: senza una chiusura esplicita dell'AudioContext
+	// alcuni browser/webview non rilasciano subito la sessione audio, con glitch
+	// o silenzio sulla pagina successiva.
+	function cleanup() {
+		if (playbackStatsInterval) {
+			clearInterval(playbackStatsInterval);
+			playbackStatsInterval = null;
+		}
+		if (recorder) {
+			recorder.stop();
+			recorder = null;
+		}
+		if (vocoderWorker) {
+			vocoderWorker.terminate();
+			vocoderWorker = null;
+		}
+		if (vocoderOscillatorNode) {
+			vocoderOscillatorNode.port.onmessage = null;
+			vocoderOscillatorNode.disconnect();
+			vocoderOscillatorNode = null;
+		}
+		if (masterGainNode) {
+			masterGainNode.disconnect();
+			masterGainNode = null;
+		}
+		if (reverb) {
+			reverb.inputNode.disconnect();
+			reverb.outputNode.disconnect();
+			reverb = null;
+		}
+		if (audioContext && audioContext.state != 'closed') {
+			audioContext.close();
+		}
+		audioContext = null;
 	}
 
 	async function initVocoderOscillator() {
@@ -264,11 +302,6 @@ model = (function () {
 			//log({graphData});
 			window.graphData = graphData;
 			view.drawMeters(graphData);
-		}
-		if (d.type == 'spectral-data') {
-			spectralData = d.data;
-			if (Math.random() * 1000 < 1)
-				console.log({ spectralData });
 		}
 		if (d.type == 'error') {
 
@@ -552,6 +585,7 @@ model = (function () {
 
 	return {
 		initAudio,
+		cleanup,
 		togglePause,
 		setAmp,
 		sendAllParameters,
@@ -573,3 +607,8 @@ model = (function () {
 window.setpar = function (data) {
 	vocoderWorker.postMessage({ type: 'set-status', data })
 }
+
+// 'pagehide' invece di 'beforeunload': la si vuole affidabile anche su mobile
+// (dove 'beforeunload' spesso non parte) e non deve bloccare la navigazione -
+// v. model.cleanup().
+window.addEventListener('pagehide', () => model.cleanup());

@@ -120,8 +120,8 @@ function initCommon(fftSize, overlap, sampleRate) {
 	}
 
 	// coppia [band, phaseDeviation] riusata fra le chiamate: chiamata per banda
-	// dentro transpose()/spectralTransform() (fino a fftSize/2+1 volte a frame),
-	// va letta subito e non conservata fra una chiamata e la successiva.
+	// dentro transpose() (fino a fftSize/2+1 volte a frame), va letta subito e
+	// non conservata fra una chiamata e la successiva.
 	const frequencyToPhaseDeviationOut = [0, 0];
 	function frequencyToPhaseDeviation(frequency) {
 		const band = frequencyToBand(frequency);
@@ -250,35 +250,6 @@ function initCommon(fftSize, overlap, sampleRate) {
 	}
 
 
-	function spectralTransform(magnitudes, phaseDeviation, transpFunction, ...transpFunctionArguments) {
-
-		let outm = spectralTransform.outm;
-		if (!outm)
-			outm = spectralTransform.outm = new Float32Array(magnitudes.length);
-		let outphdev = spectralTransform.outph;
-		if (!outphdev)
-			outphdev = spectralTransform.outph = new Float32Array(phaseDeviation.length);
-
-		outm.fill(0);
-		outphdev.fill(0);
-
-		for (let srcBand = 0; srcBand < magnitudes.length; srcBand++) {
-			let freq = phaseDeviationToFrequency(phaseDeviation[srcBand], srcBand);
-			let { a, f } = transpFunction(freq, magnitudes[srcBand], srcBand, ...transpFunctionArguments);
-			let [band, pdev] = frequencyToPhaseDeviation(f);
-
-			if (a == 0)
-				continue;
-
-			outphdev[band] = (pdev * a + outphdev[band] * outm[band]) / (outm[band] + a);
-			outm[band] += a;
-		}
-		for (let i = 0; i < outm.length; i++) {
-			magnitudes[i] = outm[i];
-			phaseDeviation[i] = outphdev[i];
-		}
-	}
-
 	function simplifiedResynthesize(frame, outArea) {
 		const { magnitudes, phaseDeviation } = frame;
 		let complexSpectrum = simplified_phaseVocoderToComplexSpectrum(magnitudes, phaseDeviation);
@@ -361,52 +332,6 @@ function initCommon(fftSize, overlap, sampleRate) {
 	function dbToAmplitude(db) {
 		return Math.pow(10, db / 20);
 	}
-
-	const normalizeFreqLinMult = 2 / sampleRate;
-	const denormalizeFreqLinMult = sampleRate / 2;
-	function normalizeFreqLin(freq) {
-		return freq * normalizeFreqLinMult;
-	}
-	function denormalizeFreqLin(norm) {
-		return norm * denormalizeFreqLinMult;
-	}
-
-	const normalizeFreqLogFmin = bandToFrequency(1);
-	const normalizeFreqLogFmax = bandToFrequency(sampleRate / 2);
-	const normalizeFreqLogFactor = 1 / Math.log(normalizeFreqLogFmax / normalizeFreqLogFmin);
-	const denormalizeFreqLogFactor = normalizeFreqLogFmax / normalizeFreqLogFmin;
-
-	function normalizeFreqLog(freq) {
-		let ret = Math.log(freq / normalizeFreqLogFmin) * normalizeFreqLogFactor;
-		return ret;
-	}
-
-	function denormalizeFreqLog(norm) {
-		const ret = normalizeFreqLogFmin * Math.pow(denormalizeFreqLogFactor, norm);
-		return ret;
-	}
-
-
-	const hstep = Math.pow(2, 1 / 12);
-
-	function getContourTable() {
-		let keys = [0];
-		for (let i = 1; i <= fftSize; i++) {
-			let hz = i * sampleRate / fftSize;
-			let key = 69 + Math.log(hz / 440) / Math.log(hstep);
-			keys[i] = Math.round(key / 3);
-		}
-		let counts = new Array(fftSize).fill(0);
-		for (let i = 1; i <= fftSize; i++) {
-			counts[keys[i]]++;
-		}
-
-		return { keys, counts };
-	}
-	let contourTable = getContourTable();
-
-
-
 
 
 
@@ -525,7 +450,6 @@ function initCommon(fftSize, overlap, sampleRate) {
 		bandToFrequency,
 		transpose,
 
-		spectralTransform,
 		resetPhases,
 		linearSpeedRescale,
 		lfoAmpRescale,
@@ -539,12 +463,7 @@ function initCommon(fftSize, overlap, sampleRate) {
 		amplitudeToDBFS,
 		dbfsToAmplitude,
 
-		contourTable,
 		now,
-		normalizeFreqLin,
-		denormalizeFreqLin,
-		normalizeFreqLog,
-		denormalizeFreqLog,
 
 		freqCentrale,
 		faseAttesa,

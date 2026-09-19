@@ -21,10 +21,10 @@ import globals from 'globals';
 const root = path.dirname(fileURLToPath(import.meta.url));
 
 const SCANNED = [
-	'common.js', 'fft.js', 'contour.js', 'contour-key.js', 'custom-merge.js', 'custom-merge-edit.js',
+	'common.js', 'fft.js', 'contour-key.js', 'custom-merge.js', 'custom-merge-edit.js',
 	'code-editor.js', 'custom-effect-edit.js',
-	'model.js', 'view.js', 'param-store.js', 'pad-model.js', 'pad-view.js', 'record.js', 'reverb.js', 'spectre-canvas.js',
-	'animate.js', 'vocoder.js', 'recorder.worklet.js', 'vocoder-osc.worklet.js',
+	'model.js', 'view.js', 'param-store.js', 'pad-model.js', 'pad-view.js', 'record.js', 'reverb.js',
+	'vocoder.js', 'recorder.worklet.js', 'vocoder-osc.worklet.js',
 ];
 
 // Names that are real browser/worker builtins the project also shadows or

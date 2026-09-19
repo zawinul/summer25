@@ -21,6 +21,7 @@ async function initRecorder(audioContext, canvas) {
 
 	// States
 	let recording = false;
+	let stopped = false;
 	let graphLen = canvas.width; // Graph length in pixels
 	let graphMin = new Float32Array(graphLen).fill(0);
 	let graphMax = new Float32Array(graphLen).fill(0);
@@ -197,7 +198,7 @@ async function initRecorder(audioContext, canvas) {
 	 * Periodically updates the visualization
 	 */
 	async function drawRecorderLoop() {
-		while (true) {
+		while (!stopped) {
 			try {
 				drawRecorder();
 			} catch (e) {
@@ -351,6 +352,16 @@ async function initRecorder(audioContext, canvas) {
 		URL.revokeObjectURL(url);
 	}
 
+	// Ferma il loop di disegno e stacca il worklet - chiamata da model.cleanup()
+	// prima di chiudere l'AudioContext (v. model.js).
+	function stop() {
+		stopped = true;
+		if (node) {
+			node.port.onmessage = null;
+			node.disconnect();
+		}
+	}
+
 	return {
 		node,
 		isRecording: () => recording,
@@ -359,7 +370,8 @@ async function initRecorder(audioContext, canvas) {
 		createDryWavFile,
 		downloadBlob,
 		getDryRecord,
-		clear
+		clear,
+		stop
 		// recLeft,
 		// recRight,
 		// recLen,

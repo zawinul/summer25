@@ -213,10 +213,6 @@ button.padmode.padmode.on {
 [mode="motion"] .panel .canvas-container canvas.dynamic.wave {
   opacity: 0.2;
 }
-.panel .canvas-container canvas.dynamic.spectre {
-  border: 2px solid red;
-  z-index: 301;
-}
 .panel .canvas-container .subpanel {
   width: 100%;
   height: 100%;

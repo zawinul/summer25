@@ -29,8 +29,6 @@
 		'pad-view.js',
 		'record.js',
 		'reverb.js',
-		'spectre-canvas.js',
-		'animate.js',
 		'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.29.1/min/vs/loader.min.js'
 	];
 

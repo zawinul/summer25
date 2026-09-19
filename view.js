@@ -85,7 +85,6 @@ view = (function () {
 		mousepad.updateMotionParams();
 
 		initKeys();
-		animate.init();
 	}
 
 	async function initUI() {
@@ -509,7 +508,7 @@ view = (function () {
 				return;
 			let c = (evt.key || '').toLowerCase();
 			console.log(`key: [${c}]`, evt.shiftKey)
-			if (('[p][d][m][e][s][x][y][#][f1][#][tab]').indexOf(c) >= 0)
+			if (('[p][d][m][e][x][y][#][f1][#][tab]').indexOf(c) >= 0)
 				evt.preventDefault();
 
 			if (c == 'x' && evt.altKey) model.randomWave('x');
@@ -529,7 +528,6 @@ view = (function () {
 				const nextmode = { drag: 'motion', motion: 'effects', effects: 'help', help: 'drag' };
 				mousepad.setMode(nextmode[mousepad.getMode()]);
 			}
-			else if (c == 's' && evt.ctrlKey && evt.shiftKey) mousepad.setMode('spectre');
 			else if (c == 'r') model.toggleRecording();
 		});
 	}

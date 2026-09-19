@@ -1,7 +1,7 @@
 // pad-view — canvas layers, pointer/keyboard input, mode switching,
 // waveform display, cursor rendering: everything DOM/canvas for the XY pad.
 // Exposed as "mousepad" (same public name/shape as before the split) so
-// model.js/view.js/spectre-canvas.js/mobile.js don't need to change. The
+// model.js/view.js/mobile.js don't need to change. The
 // interaction/business logic (drag target, motion/effects parameter
 // fan-out) lives in pad-model.js, exposed as "padModel"; this file calls
 // into it, and it calls back into a couple of already-public mousepad.xxx
@@ -23,10 +23,8 @@ mousepad = (function () {
 		cursor: { class: 'cursor', zIndex: 120 },
 		cursorpoint: { class: 'cursorpoint', zIndex: 120 },
 		info: { class: 'info', zIndex: 130 },
-		spectre: { class: 'spectre', zIndex: 310 }
 	};
 
-	let spectreCanvas;
 	// Last status snapshot received from the oscillator worker
 	let curOscStatus = {};
 
@@ -39,7 +37,6 @@ mousepad = (function () {
 		motion_temp: { bgcolor: '#fff0f0', show: '.wave, .wavebar, .cursor, .cursorpoint, .motion-controls' },
 		effects: { bgcolor: '#fff0f0', show: '.wave, .wavebar, .cursor, .cursorpoint, .effects-controls' },
 		effects_temp: { bgcolor: '#fff0f0', show: '.wave, .wavebar, .cursor, .cursorpoint, .effects-controls' },
-		spectre: { bgcolor: '#fff0f0', show: '.spectre' },
 	};
 
 	let mode = null;
@@ -79,9 +76,6 @@ mousepad = (function () {
 		$('.hideable').not(modes[mode].show).toggleClass('hidden', true);
 		$('.hideable').filter(modes[mode].show).toggleClass('hidden', false);
 
-		if (mode == 'spectre') {
-			spectreCanvas.on();
-		}
 		padModel.checkStatusChange();
 	}
 
@@ -362,8 +356,6 @@ mousepad = (function () {
 
 		$('.subpanel').css({ paddingLeft: BANDW + 1, paddingTop: BANDW + 1 });
 
-		if (!spectreCanvas)
-			spectreCanvas = createSpectreCanvas();
 		redraw();
 		$('body').css('opacity', 1);
 	}
