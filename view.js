@@ -207,16 +207,6 @@ view = (function () {
 			recorder.downloadBlob();
 
 		});
-		$('#rec-to-x').on('click', function (evt) {
-			recorder.setRecording(false);
-			setRecordingIndicator(false);
-			model.setWaveFromRecorder('x');
-		});
-		$('#rec-to-y').on('click', function (evt) {
-			recorder.setRecording(false);
-			setRecordingIndicator(false);
-			model.setWaveFromRecorder('y');
-		});
 
 		await customEdit.init();
 		await customEffectEdit.init();

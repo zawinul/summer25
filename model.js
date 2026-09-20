@@ -83,15 +83,12 @@ model = (function () {
 			// recorder
 			recorder = await initRecorder(audioContext, $('#show-recorder')[0]);
 
-			vocoderOscillatorNode.connect(reverb.inputNode, VOCODER_WET_OUTPUT, 0);
-
-
-			if (recorder.node)
-				vocoderOscillatorNode.connect(recorder.node, VOCODER_DRY_OUTPUT, RECORDER_DRY_INPUT);
+			vocoderOscillatorNode.connect(reverb.inputNode, VOCODER_OUTPUT, 0);
 			reverb.outputNode.connect(masterGainNode);
 
+			// il recorder registra solo l'uscita stereo finale (post effetti)
 			if (recorder.node)
-				masterGainNode.connect(recorder.node, 0, RECORDER_WET_INPUT);
+				masterGainNode.connect(recorder.node, 0, RECORDER_INPUT);
 			masterGainNode.connect(audioContext.destination);
 
 		}
@@ -144,12 +141,11 @@ model = (function () {
 		await audioContext.audioWorklet.addModule('vocoder-osc.worklet.js');
 
 		let outputChannelCount = [];
-		outputChannelCount[VOCODER_DRY_OUTPUT] = 1;
-		outputChannelCount[VOCODER_WET_OUTPUT] = 2;
+		outputChannelCount[VOCODER_OUTPUT] = 2;
 
 		vocoderOscillatorNode = new AudioWorkletNode(audioContext, 'phase-vocoder-processor', {
 			numberOfInputs: 0,
-			numberOfOutputs: 2,
+			numberOfOutputs: 1,
 			outputChannelCount
 		});
 		vocoderOscillatorNode.port.onmessage = evt => onOscillatorMessage(evt);
@@ -332,28 +328,6 @@ model = (function () {
 		} finally {
 			view.spinnerOff();
 		}
-	}
-
-	async function setWaveFromRecorder(index) {
-		const data = recorder.getDryRecord();
-		if (data.length <= 0)
-			return;
-		if (index == 'y') {
-			waveY = data.slice();
-			mousepad.setWave(index, waveY);
-		}
-		else {
-			waveX = data.slice();
-			mousepad.setWave(index, waveX);
-		}
-
-		let payload = {
-			type: 'set-wave',
-			index: index,
-			buffer: data.buffer
-		};
-		vocoderWorker.postMessage(payload, [payload.buffer]);
-
 	}
 
 	async function setWave(index, arrayBuffer, name) {
@@ -577,9 +551,8 @@ model = (function () {
 	}
 
 	function toggleRecording() {
-		let on = recorder.isRecording();
-		on = !on;
-		recorder.setRecording(on)
+		let on = !recorder.isRecording();
+		recorder.setRecording(on);
 		view.setRecordingIndicator(on);
 	}
 
@@ -593,7 +566,6 @@ model = (function () {
 		randomWave,
 		loadWave,
 		setWave,
-		setWaveFromRecorder,
 		loadPresetByName,
 		loadPreset,
 		restoreBytes,

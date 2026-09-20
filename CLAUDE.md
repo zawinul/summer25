@@ -34,7 +34,7 @@ The same DSP code is spread across three isolated contexts, and this is the main
 2. **`vocoder.js`** — a classic Web Worker doing analysis/merge/resynthesis. It `importScripts` `fft.js`, `common.js`, `contour-key.js`, `custom-merge.js`, so **`common.js` must stay free of DOM and jQuery references**.
 3. **`vocoder-osc.worklet.js` / `recorder.worklet.js`** — AudioWorklets. Worklets cannot `importScripts`, so the shared constant enums from `common.js` are **duplicated verbatim** inside them. Change such a constant in every copy or the contexts silently disagree.
 
-`vocoder-osc.worklet.js` registers `phase-vocoder-processor` with 0 inputs and 2 outputs: `VOCODER_DRY_OUTPUT = 0` (mono), `VOCODER_WET_OUTPUT = 1` (stereo). It pulls frames by posting `new-frame-request` up to the main thread, which relays it to the worker.
+`vocoder-osc.worklet.js` registers `phase-vocoder-processor` with 0 inputs and a single stereo output, `VOCODER_OUTPUT = 0` (the mono dry output it used to expose fed only the old recorder and is gone). It pulls frames by posting `new-frame-request` up to the main thread, which relays it to the worker.
 
 Worker message dispatch is a flat chain of `if (type == …)` around `vocoder.js:551`.
 
@@ -65,5 +65,5 @@ Integration branch is **`master`** (not `main`); current work is on `custom-effe
 
 - `custom-merge.js` compiles user scripts with `new Function` inside the worker. Not sandboxed — arbitrary code runs there by design.
 - `rev-ir-lr.json` exists at both the root and in `ir/` and can drift.
-- `recorder.worklet.js` contains a duplicated dead copy of `RecorderProcessor` nested in its own constructor (a bad merge, not a pattern to imitate).
+- `recorder.worklet.js` records only the final stereo output (`masterGainNode` → input 0). It posts blocks to `record.js` only while its own `recording` flag is on, so `recorder.setRecording()` must always send the `start`/`stop` message — a main-thread-only flag records nothing.
 - `Promise.withResolvers()` is used, so the target is a recent Chromium/Firefox.

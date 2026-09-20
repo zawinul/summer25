@@ -3,8 +3,7 @@ console.log('in vocoder oscillator worklet');
 
 import { clearDelay, setupDelay, doDelay, initDelay }  from './stereo-delay.js';
 import { customEffect } from './custom-effect.js';
-const VOCODER_DRY_OUTPUT = 0;
-const VOCODER_WET_OUTPUT = 1;
+const VOCODER_OUTPUT = 0;
 
 let sampleRate;
 
@@ -176,11 +175,9 @@ class Vocoder extends AudioWorkletProcessor {
 		// disponibile ovunque, e la risoluzione al ms basta per un monitor
 		// aggregato al secondo
 		const t0 = Date.now();
-		const dryOutput = outputs[VOCODER_DRY_OUTPUT];
-		const wetOuput = outputs[VOCODER_WET_OUTPUT];
+		const wetOuput = outputs[VOCODER_OUTPUT];
 		const wetLeft = wetOuput[0];
 		const wetRight = wetOuput[1];
-		const dryMono = dryOutput[0];
 		const len = wetLeft.length;
 
 		// scratch del render quantum, riusati blocco dopo blocco (la dimensione
@@ -199,7 +196,6 @@ class Vocoder extends AudioWorkletProcessor {
 			let oscOutSample = 0;
 			for (let outFrame of this.outFrames)
 				oscOutSample += outFrame.getSample();
-			dryMono[i] = oscOutSample;
 			input[i] = oscOutSample;
 		}
 		const t1 = Date.now();

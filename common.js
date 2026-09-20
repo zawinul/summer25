@@ -7,10 +7,8 @@ const LFOWAVE_SAW_UP = 3;
 const LFOWAVE_SAW_DOWN = 4;
 const LFOWAVE_SQUARE = 5;
 
-const VOCODER_DRY_OUTPUT = 0;
-const VOCODER_WET_OUTPUT = 1;
-const RECORDER_DRY_INPUT = 0;
-const RECORDER_WET_INPUT = 1;
+const VOCODER_OUTPUT = 0; // unica uscita dell'oscillatore vocoder (stereo)
+const RECORDER_INPUT = 0; // unico ingresso del recorder (stereo wet)
 
 
 const pi = Math.PI;
