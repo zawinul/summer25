@@ -31,6 +31,8 @@ let nextMonitorTime = 0;
 let lastHeapSize = null;
 let gcDropCount = 0;
 
+const yield = () => new Promise(resolve => setTimeout(resolve, 0));
+
 function reportMonitor() {
 	if (mergeTimeAcc > mergeMaxTimeAcc)
 		mergeMaxTimeAcc = mergeTimeAcc;
@@ -271,15 +273,18 @@ getGraphData.ret = {};
 getGraphData.pos = [];
 
 let frameX, frameY, mergedFrame;
-function fillNextFrame(memory) {
+async function fillNextFrame(memory) {
 
 	if (waveY == emptyWave && waveY == emptyWave) {
 		memory.fill(0);
 		return;
 	}
 	frameX = waveX.getAnalizedFrame(outparams.posx + outparams.lfox, memory);
+	await yield();
 	frameY = waveY.getAnalizedFrame(outparams.posy + outparams.lfoy, memory);
-
+	await yield();
+	
+	
 	if (inparams.transposeX != 0) {
 		const fact = Math.pow(2, inparams.transposeX / 12);
 		transpose(frameX.magnitudes, frameX.phaseDeviation, f => f * fact);
@@ -300,6 +305,8 @@ function fillNextFrame(memory) {
 		const fact = Math.pow(2, inparams.transposeM / 12);
 		transpose(mergedFrame.magnitudes, mergedFrame.phaseDeviation, f => f * fact);
 	}
+
+	await yield();
 
 	// aggiustamenti per errori vari
 	if (mergedFrame.magnitudes)
@@ -539,11 +546,11 @@ async function processAndSendLoop() {
 	processing = false;
 }
 
-function processAndSend() {
+async function processAndSend() {
 	try {
 		incrementPosition();
 		computeLfo();
-		fillNextFrame(outBuffer);
+		await fillNextFrame(outBuffer);
 		//outparams.elapsed = now() - t0;
 	} catch (error) {
 		console.log(error);

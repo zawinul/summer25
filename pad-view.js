@@ -6,6 +6,7 @@
 // fan-out) lives in pad-model.js, exposed as "padModel"; this file calls
 // into it, and it calls back into a couple of already-public mousepad.xxx
 // functions (setMode, clearInfo) plus the new mousepad.debugStatus.
+const NO_DRAW = true;
 mousepad = (function () {
 
 	// Width of the side bands (top and left) used as waveform rulers
@@ -208,6 +209,8 @@ mousepad = (function () {
 
 	// Refresh the human-readable labels next to each motion control.
 	function updateMotionUI() {
+		if (NO_DRAW)
+			return;
 		let p = $par("speedx");
 		let x = linearSpeedRescale(p.val() - 0);
 		$('.spaceright', p.parent()).text(x.toFixed(3) + ' *');
@@ -362,6 +365,8 @@ mousepad = (function () {
 
 	// Full repaint: clears all canvas layers and redraws band and centre waveforms.
 	function redraw() {
+		// if (NO_DRAW)
+		// 	return;
 		canvases.wave.ctx.clearRect(0, 0, w, w);
 		canvases.wavebar.ctx.clearRect(0, 0, w, w);
 		redrawBandWave('x');
@@ -403,6 +408,8 @@ mousepad = (function () {
 
 	// Draw the waveform for `index` axis in the corresponding side ruler band.
 	function redrawBandWave(index) {
+		// if (NO_DRAW)
+		// 	return;
 		let c = canvases.wavebar.ctx;
 		let data = waves[index].data;
 		if (!data)
@@ -614,6 +621,8 @@ mousepad = (function () {
 	// Update the cursor canvas with the latest oscillator position and LFO offset.
 	// `s` is the status object received from the oscillator worklet.
 	function showOscStatus(s) {
+		// if (NO_DRAW)
+		// 	return;
 		curOscStatus = s;
 		let x, y, lx, ly;
 		let c = canvases.cursor.ctx;
@@ -718,7 +727,7 @@ mousepad = (function () {
 			c.stroke();
 			c.restore();
 		}
-		debugStatus();
+		// debugStatus();
 	}
 
 	// Return the two points where a line through (px, py) at `angle` crosses the rectangle.
@@ -849,6 +858,8 @@ mousepad = (function () {
 	// Render a text message on the info canvas overlay.
 	// Skips redundant redraws unless `forced` is true.
 	function showInfo(txt, forced) {
+		if (NO_DRAW)
+			return;
 		if (txt == showInfo.lastTxt && !forced)
 			return;
 		showInfo.lastTxt = txt;
