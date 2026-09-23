@@ -67,10 +67,15 @@ view = (function () {
 
 	async function init() {
 
+		// la classe .vertical sul body arrivava solo al primo resize: il primo
+		// layout (telefono in verticale, finestra stretta) partiva sbagliato
+		updateVertical();
 		demoWaves = await fetch('data/waves/demoWaves.json').then(r => r.json())
 		await initUI();
 		mousepad.init();
 		await model.initAudio();
+		// il recorder esiste solo dopo initAudio()
+		syncCanvasBuffers();
 		// un merge e un effetto custom sono sempre in onda: riprendono l'ultimo
 		// scelto, o il preset neutro di libreria se non c'era nessuna scelta
 		// precedente (v. custom-merge-edit.js/custom-effect-edit.js applyDefault).
@@ -196,7 +201,25 @@ view = (function () {
 		}
 
 		if (urlParams.debug != undefined)
-			$('.debug-monitor').removeClass('hidden');
+			$('.debug-panel').removeClass('hidden');
+
+		// bottoni a due stati del pannello debug: bypass della richiesta di nuovi
+		// frame e dell'intera generazione audio nel worklet - servono a isolare i
+		// glitch su cellulare (v. setOscDebugFlags() in model.js). Il bind e'
+		// delegato su document cosi' regge anche se il frammento HTML viene
+		// reiniettato, e lo stato vero letto dal worklet torna nel pannello come
+		// w.frames/w.audio (v. monitor() in vocoder-osc.worklet.js)
+		$(document).on('click', '.debug-toggle', function (evt) {
+			evt.preventDefault();
+			let btn = $(this);
+			let on = !btn.hasClass('on');
+			btn.toggleClass('on', on);
+			btn.text(`${btn.attr('data-label')}: ${on ? 'ON' : 'OFF'}`);
+			model.setOscDebugFlags({
+				framesEnabled: $('#debug-frames').hasClass('on'),
+				audioEnabled: $('#debug-audio').hasClass('on')
+			});
+		});
 
 		$('#btn-rec').on('click', () => model.toggleRecording());
 
@@ -503,7 +526,7 @@ view = (function () {
 
 			if (c == 'x' && evt.altKey) model.randomWave('x');
 			else if (c == '#')
-				$('.debug-monitor').toggleClass('hidden');
+				$('.debug-panel').toggleClass('hidden');
 			else if (c == 'y' && evt.altKey) model.randomWave('y');
 			else if (c == 'x' && evt.shiftKey) openModal(loadXWaveDiv, "Load X wave", null, "Close");
 			else if (c == 'y' && evt.shiftKey) openModal(loadYWaveDiv, "Load Y wave", null, "Close");
@@ -523,22 +546,88 @@ view = (function () {
 	}
 
 
-	window.addEventListener("resize", onResize);
+	// Unico gestore di resize dell'applicazione: aggiorna lo stato di layout
+	// condiviso (`vertical` + classe sul body), riallinea i buffer dei canvas
+	// dimensionati dal CSS e solo dopo rifa' il layout del pad. Prima c'erano
+	// due listener indipendenti (questo e uno in pad-view.js) con debounce
+	// diversi, e nessuno garantiva che `vertical` fosse aggiornato prima di
+	// mousepad.reposition().
 	let resizeTimeout = null;
+
+	function updateVertical() {
+		vertical = window.innerHeight > window.innerWidth;
+		$('body').toggleClass('vertical', vertical);
+	}
+
+	// I canvas dimensionati dal CSS (width: 100%) mantengono il buffer di
+	// disegno di default (300x150) finche' non lo si allinea a mano: drawMeter()
+	// e getMeterSize() ragionano in pixel di buffer, quindi senza questo il
+	// grafico esce stirato e i dati chiesti al worker non corrispondono alla
+	// larghezza reale. Va rifatto a ogni resize.
+	function syncCanvasBuffers() {
+		$('.meter canvas').each(function () {
+			let cw = Math.round(this.clientWidth), ch = Math.round(this.clientHeight);
+			if (!cw || !ch || (this.width == cw && this.height == ch))
+				return;
+			this.width = cw;
+			this.height = ch;
+		});
+		if (recorder && recorder.resize)
+			recorder.resize();
+	}
+
+	// Statistiche mostrate in testa al monitor di debug (v. debugStatus() in
+	// pad-view.js): rz.count conta i resize davvero applicati - cioe' le
+	// chiamate ad applyLayout(), una per raffica di eventi dopo il debounce,
+	// non i 'resize' grezzi del browser - rz.last_ms e rz.max_ms misurano
+	// quanto dura il rifacimento del layout (vertical + buffer dei canvas +
+	// reposition() del pad, tutto sincrono).
+	let resizeCount = 0;
+	let resizeLastMs = 0;
+	let resizeMaxMs = 0;
+
+	function getResizeStats() {
+		return {
+			'rz.count': String(resizeCount),
+			'rz.last_ms': resizeLastMs.toFixed(1),
+			'rz.max_ms': resizeMaxMs.toFixed(1),
+		};
+	}
+
+	function applyLayout() {
+		let t0 = performance.now();
+		updateVertical();
+		syncCanvasBuffers();
+		mousepad.reposition();
+		resizeCount++;
+		resizeLastMs = performance.now() - t0;
+		if (resizeLastMs > resizeMaxMs)
+			resizeMaxMs = resizeLastMs;
+		// il pannello si ridisegna solo sui cambi di stato del pad: senza questo
+		// i contatori si vedrebbero solo al primo movimento successivo
+		mousepad.debugStatus();
+	}
 
 	function onResize() {
 		clearTimeout(resizeTimeout);
-		resizeTimeout = setTimeout(() => {
-			vertical = window.innerHeight > window.innerWidth;
-			$('body').toggleClass('vertical', vertical);
-		})
+		resizeTimeout = setTimeout(applyLayout, 200);
 	}
+
+	window.addEventListener('resize', onResize);
+	// Dopo una rotazione il 'resize' puo' arrivare con le misure ancora
+	// vecchie: l'evento di orientamento ri-arma lo stesso debounce, cosi' il
+	// layout viene rifatto sulle dimensioni definitive.
+	if (screen.orientation)
+		screen.orientation.addEventListener('change', onResize);
+	else
+		window.addEventListener('orientationchange', onResize);
 
 	window.mainInit = init;
 
 	return {
 		spinnerOn,
 		spinnerOff,
+		getResizeStats,
 		showWaveName,
 		getWaveName,
 		showPresetName,

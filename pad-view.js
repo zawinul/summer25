@@ -123,8 +123,12 @@ mousepad = (function () {
 
 			// Sulla situazione mobile evita che il drag sul pad faccia
 			// scrollare/zoomare la pagina (v. anche touch-action: none in
-			// situations/mobile/style.css).
-			if (window.APP_SITUATION == 'mobile' && mode == 'drag') {
+			// situations/mobile/style.css). I controlli veri (pausa, volume, le
+			// checkbox del pannello debug) vanno esclusi: preventDefault() su un
+			// click qui annulla l'activation behavior del controllo - una checkbox
+			// torna indietro e non emette mai 'change'
+			const onControl = $(evt.target).closest('input, button, select, textarea, label, .debug-panel').length > 0;
+			if (window.APP_SITUATION == 'mobile' && mode == 'drag' && !onControl) {
 				evt.preventDefault();
 				evt.stopPropagation();
 			}
@@ -288,7 +292,11 @@ mousepad = (function () {
 	// Creates (or resizes) a named canvas layer and appends it to the container.
 	function createCanvas(name, size, container) {
 		let desc = canvases[name];
-		if (!desc.jc) {
+		// Il canvas si crea una volta sola e poi si riusa: ricrearlo a ogni
+		// reposition() lasciava desc.jc/desc.c a puntare al nodo staccato dal
+		// DOM, quindi si continuava a disegnare su canvas invisibili.
+		// isConnected copre il caso di un container ricostruito da altri.
+		if (!desc.jc || !desc.c.isConnected) {
 			let jc = $(`<canvas
 					id="mousepad-canvas-${name}"
 					class="mousepad hideable"
@@ -306,13 +314,19 @@ mousepad = (function () {
 		desc.ctx.clearRect(0, 0, size, size);
 	}
 
-	// Recalculate layout geometry, recreate all canvases, and repaint everything.
-	// Called on startup and on window resize.
+	// Recalculate layout geometry, resize the canvas layers, and repaint
+	// everything. Called on startup and (via view.js) on window resize.
 	function reposition() {
-		let wh = window.outerHeight, ww = window.outerWidth;
+		// innerWidth/innerHeight e non outer*: quelle comprendono la cornice del
+		// browser e su mobile non seguono la rotazione in modo affidabile.
+		let ww = window.innerWidth;
 		let left, top;
 		let outer = $('.pad-area');
 		let inner = $('.canvas-container');
+		// Azzera le misure inline lasciate da un passaggio precedente PRIMA di
+		// misurare: altrimenti outer.width()/height() qui sotto leggono il
+		// layout vecchio (tipico dopo una rotazione del telefono).
+		outer.css({ left: '', top: '', width: '', height: '', minHeight: '' });
 		if (vertical) {
 			w = ww;
 			left = 0;
@@ -328,8 +342,6 @@ mousepad = (function () {
 				top = 0;
 			left = (outer.width() - w) / 2;
 		}
-
-		$('canvas.dynamic', inner).remove();
 
 		topband = rect(BANDW, 0, w - BANDW, BANDW);
 		leftband = rect(0, BANDW, BANDW, w - BANDW);
@@ -369,6 +381,7 @@ mousepad = (function () {
 		// 	return;
 		canvases.wave.ctx.clearRect(0, 0, w, w);
 		canvases.wavebar.ctx.clearRect(0, 0, w, w);
+
 		redrawBandWave('x');
 		redrawBandWave('y');
 		redrawCenterWave('x');
@@ -807,6 +820,15 @@ mousepad = (function () {
 	// Dump oscillator input/output state into the debug monitor element.
 	function debugStatus() {
 		let d = {}
+		// stato vero dei due bypass letto dentro il worklet (non quello dei
+		// bottoni): se non segue i bottoni, il messaggio 'set' non arriva -
+		// v. setOscDebugFlags() in model.js e monitor() nel worklet
+		d['w.frames'] = oscMonitor.framesEnabled ?? 'n/d';
+		d['w.audio'] = oscMonitor.audioEnabled ?? 'n/d';
+		// In testa: i contatori dei resize tenuti da view.js - quanti ne sono
+		// stati applicati davvero (dopo il debounce), durata dell'ultimo e picco.
+		if (window.view && view.getResizeStats)
+			Object.assign(d, view.getResizeStats());
 		// audioContext.playbackStats (se supportato dal browser): contatori
 		// di glitch lato output device - frame "fallback" inseriti per underrun
 		// su durata totale - campionati ogni secondo da initAudio() in model.js.
@@ -899,15 +921,10 @@ mousepad = (function () {
 		reposition();
 	}
 
-	// Debounce the resize event so reposition() is only called once resizing stops.
-	let resizeTimeout = null;
-	window.addEventListener("resize", function () {
-		clearTimeout(resizeTimeout);
-		resizeTimeout = setTimeout(() => {
-			reposition();
-			console.log("Resize concluso:", window.innerWidth, "x", window.innerHeight);
-		}, 200);
-	});
+	// Il resize non ha piu' un listener suo qui: lo gestisce view.js con un
+	// unico debounce, che aggiorna `vertical` e poi chiama mousepad.reposition().
+	// Con due listener indipendenti (debounce 0 ms qui, 200 ms la') niente
+	// garantiva l'ordine fra le due cose.
 
 	// Public API exposed to the rest of the application (unchanged shape,
 	// plus debugStatus which pad-model.js needs to call).

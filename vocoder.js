@@ -536,7 +536,7 @@ async function processAndSendLoop() {
 	while (requested) {
 		requested = false;
 		try {
-			processAndSend();
+			await processAndSend();
 		} catch (error) {
 			console.log(error);
 		}

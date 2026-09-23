@@ -395,6 +395,14 @@ model = (function () {
 			vocoderOscillatorNode.port.postMessage({ type: 'set', value: {}, clearDelay: true });
 	}
 
+	// diagnostica glitch: le due checkbox del pannello debug (v. view.js) -
+	// framesEnabled/audioEnabled finiscono sull'istanza del worklet via 'set'
+	// (v. onMessage() in vocoder-osc.worklet.js)
+	function setOscDebugFlags(value) {
+		if (vocoderOscillatorNode)
+			vocoderOscillatorNode.port.postMessage({ type: 'set', value });
+	}
+
 	function restoreBytes(arrayBuffer) {
 		clearVocoderDelay();
 		const jsonBytes = new Uint8Array(arrayBuffer);
@@ -571,6 +579,7 @@ model = (function () {
 		restoreBytes,
 		savePreset,
 		toggleRecording,
+		setOscDebugFlags,
 	};
 
 })();

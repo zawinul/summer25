@@ -442,16 +442,45 @@ button.padmode {
 	background-color: #c0c0c0;
 }
 
-.debug-monitor {
+.debug-panel {
 	position: absolute;
 	right: 20px;
-	top: 20px;
+	// sotto l'header: il pannello copriva il bottone play
+	top: 70px;
 	z-index: 9999;
 	background-color: white;
 	color: black;
 	padding: 5px;
 	width: 200px;
 	overflow: hidden;
+
+	.debug-flags {
+		display: flex;
+		gap: 6px;
+		margin-bottom: 4px;
+
+		// bottoni a due stati: verde acceso = passa, rosso = bypass attivo.
+		// Area di tocco generosa, si usano col dito sul telefono
+		.debug-toggle {
+			flex: 1;
+			font-size: 12px;
+			padding: 8px 4px;
+			border: 1px solid #888;
+			border-radius: 3px;
+			background-color: #e08080;
+			color: black;
+			white-space: nowrap;
+			touch-action: manipulation;
+
+			&.on {
+				background-color: #80d080;
+			}
+		}
+	}
+
+	.debug-monitor {
+		margin: 0;
+	}
 }
 
 /*-------*/

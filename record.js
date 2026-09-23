@@ -23,6 +23,12 @@ async function initRecorder(audioContext, canvas) {
 	// Stati
 	let recording = false;
 	let stopped = false;
+	// il canvas e' dimensionato dal CSS: senza allineare il buffer di disegno
+	// resterebbe al default 300x150, e il grafico uscirebbe stirato
+	if (canvas.clientWidth)
+		canvas.width = Math.round(canvas.clientWidth);
+	if (canvas.clientHeight)
+		canvas.height = Math.round(canvas.clientHeight);
 	let graphLen = canvas.width; // lunghezza del grafico in pixel
 	let graphMin = new Float32Array(graphLen).fill(0);
 	let graphMax = new Float32Array(graphLen).fill(0);
@@ -143,9 +149,8 @@ async function initRecorder(audioContext, canvas) {
 	 * Ridisegna i campioni gia' registrati sul nuovo drawSize, a pezzi per non
 	 * bloccare il thread
 	 */
-	function redrawOldSamples() {
+	function redrawOldSamples(end = drawSize) {
 		let cur = 0;
-		const end = drawSize;
 
 		function updateSection() {
 			console.log('Redrawing samples: ' + cur + ' / ' + end);
@@ -162,6 +167,28 @@ async function initRecorder(audioContext, canvas) {
 			setTimeout(updateSection, 1);
 		}
 		setTimeout(updateSection, 1);
+	}
+
+	/**
+	 * Riallinea il grafico alla dimensione corrente del canvas (dimensionato
+	 * dal CSS, quindi cambia a ogni resize della finestra) e ricostruisce
+	 * graphMin/graphMax dai campioni gia' registrati.
+	 */
+	function resize() {
+		let cw = Math.round(canvas.clientWidth), ch = Math.round(canvas.clientHeight);
+		if (!cw || !ch)
+			return;
+		if (canvas.width != cw)
+			canvas.width = cw;
+		if (canvas.height != ch)
+			canvas.height = ch;
+		lastRecCursor = -1; // forza il ridisegno: il resize ha ripulito il canvas
+		if (cw == graphLen)
+			return;
+		graphLen = cw;
+		graphMin = new Float32Array(graphLen).fill(0);
+		graphMax = new Float32Array(graphLen).fill(0);
+		redrawOldSamples(recCursor);
 	}
 
 	/**
@@ -305,6 +332,7 @@ async function initRecorder(audioContext, canvas) {
 	return {
 		node,
 		isRecording: () => recording,
+		resize,
 		setRecording,
 		createWavFile,
 		downloadBlob,

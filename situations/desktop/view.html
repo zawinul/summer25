@@ -403,7 +403,19 @@
 		</ul>
 	</div>
 
-	<pre class="debug-monitor hidden"></pre>
+	<!-- pannello debug (?debug oppure tasto #): i due bottoni a due stati
+	     servono a isolare i glitch su cellulare - v. setOscDebugFlags() in
+	     model.js. Bottoni e non checkbox: il gestore pointer globale del pad
+	     annulla il default degli eventi (v. pad-view.js) e una checkbox
+	     annullata torna indietro senza emettere 'change', un bottone no -->
+	<div class="debug-panel hidden">
+		<div class="debug-flags">
+			<button type="button" id="debug-frames" class="debug-toggle on" data-label="frames">frames: ON</button>
+			<!-- audio OFF: al posto della pipeline due sinusoidi 220/330 Hz su L/R -->
+			<button type="button" id="debug-audio" class="debug-toggle on" data-label="audio">audio: ON</button>
+		</div>
+		<pre class="debug-monitor"></pre>
+	</div>
 
 	<!-- Spinner overlay -->
 	<div id="spinner-overlay" style="display: none;">

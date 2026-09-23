@@ -1,9 +1,16 @@
 
 console.log('in vocoder oscillator worklet');
 
-import { clearDelay, setupDelay, doDelay, initDelay }  from './stereo-delay.js';
+import { clearDelay, setupDelay, doDelay, initDelay } from './stereo-delay.js';
 import { customEffect } from './custom-effect.js';
 const VOCODER_OUTPUT = 0;
+
+// tono di test emesso col bottone "audio" del pannello debug spento (v.
+// process()): due frequenze diverse sui due canali, cosi' si sente subito se
+// un canale si interrompe o se i due si mescolano
+const TEST_TONE_LEFT_HZ = 220;
+const TEST_TONE_RIGHT_HZ = 330;
+const TEST_TONE_AMP = .2;
 
 let sampleRate;
 
@@ -29,6 +36,16 @@ class Vocoder extends AudioWorkletProcessor {
 		// chiamata piu' lenta vista nel secondo, il numero che conta per capire
 		// se si e' davvero sforato il budget
 		this.call_max_ms = 0;
+		// diagnostica glitch (le due checkbox del pannello debug, v. view.js):
+		// framesEnabled=false non chiede piu' nuovi frame al worker,
+		// audioEnabled=false salta del tutto la generazione audio in process().
+		// Arrivano dal main thread come messaggio 'set'.
+		this.framesEnabled = true;
+		this.audioEnabled = true;
+		// fase dei due toni di test (v. process()), tenuta fra un blocco e
+		// l'altro perche' la sinusoide non salti a ogni render quantum
+		this.testPhLeft = 0;
+		this.testPhRight = 0;
 	}
 
 	init(fftSize, overlap, _sampleRate, noEffect) {
@@ -79,6 +96,10 @@ class Vocoder extends AudioWorkletProcessor {
 				ph = 0;
 				data.set(oscillator.lastFrame);
 				//if (i==0 || i==2)
+				// checkbox "new frames" del pannello debug: se spenta il worker non
+				// viene piu' interpellato, l'overlap-add continua a girare sull'ultimo
+				// frame ricevuto
+				if (oscillator.framesEnabled)
 					oscillator.askForANewFrame();
 			}
 			return ret;
@@ -150,7 +171,11 @@ class Vocoder extends AudioWorkletProcessor {
 			type: 'monitor', data: {
 				time_acc: this.time_acc, max_time_acc: this.max_time_acc,
 				osc_time_acc: this.osc_time_acc, effect_time_acc: this.effect_time_acc,
-				delay_time_acc: this.delay_time_acc, call_max_ms: this.call_max_ms
+				delay_time_acc: this.delay_time_acc, call_max_ms: this.call_max_ms,
+				// eco dei due flag di debug: nel pannello si vede lo stato vero
+				// qui dentro, non quello dei bottoni - se non cambia, il
+				// messaggio 'set' non sta arrivando al worklet
+				framesEnabled: this.framesEnabled, audioEnabled: this.audioEnabled
 			}
 		});
 		this.time_acc = 0;
@@ -180,6 +205,36 @@ class Vocoder extends AudioWorkletProcessor {
 		const wetRight = wetOuput[1];
 		const len = wetLeft.length;
 
+		// bottone "audio" del pannello debug: salta tutta la generazione audio
+		// (overlap-add, effetto, delay) e al suo posto mette due sinusoidi di
+		// frequenza diversa su L e R - un tono continuo rende udibile qualunque
+		// interruzione del flusso audio, cosa che il silenzio non farebbe.
+		// Il monitor continua a partire lo stesso, altrimenti il pannello si
+		// congelerebbe proprio mentre si guarda l'effetto del bypass
+		if (!this.audioEnabled) {
+			// il bottone puo' essere premuto prima di init(): senza fallback sul
+			// sample rate l'incremento di fase sarebbe NaN e uscirebbe NaN
+			const sr = this.sampleRate || 48000;
+			const dphL = 2 * Math.PI * TEST_TONE_LEFT_HZ / sr;
+			const dphR = 2 * Math.PI * TEST_TONE_RIGHT_HZ / sr;
+			for (let i = 0; i < len; i++) {
+				this.testPhLeft += dphL;
+				if (this.testPhLeft > Math.PI)
+					this.testPhLeft -= 2 * Math.PI;
+				this.testPhRight += dphR;
+				if (this.testPhRight > Math.PI)
+					this.testPhRight -= 2 * Math.PI;
+				wetLeft[i] = TEST_TONE_AMP * Math.sin(this.testPhLeft);
+				wetRight[i] = TEST_TONE_AMP * Math.sin(this.testPhRight);
+			}
+			this.sampleCount += len;
+			if (this.sampleCount >= this.nextMonitorSample) {
+				this.monitor();
+				this.nextMonitorSample = this.sampleCount + this.sampleRate;
+			}
+			return true;
+		}
+
 		// scratch del render quantum, riusati blocco dopo blocco (la dimensione
 		// e' quasi sempre la stessa, ma non e' garantita: si riallocano solo se
 		// cambia)
@@ -191,6 +246,11 @@ class Vocoder extends AudioWorkletProcessor {
 		const input = this.blockInput;
 		const outL = this.blockOutL;
 		const outR = this.blockOutR;
+
+		for (let i = 0; i < len; i++) {
+			outL[i] = input[i] * this.wleft;
+			outR[i] = input[i] * this.wright;
+		}
 
 		for (let i = 0; i < len; i++) {
 			let oscOutSample = 0;
