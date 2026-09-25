@@ -201,7 +201,7 @@ button.padmode.padmode.on {
 .panel .canvas-container {
   position: absolute;
 }
-.panel .canvas-container canvas.dynamic {
+.panel .canvas-container .dynamic {
   border: 1px solid black;
   width: 100%;
   height: 100%;
@@ -209,9 +209,41 @@ button.padmode.padmode.on {
   left: 0;
   top: 0;
   background: none;
+  user-select: none;
 }
-[mode="motion"] .panel .canvas-container canvas.dynamic.wave {
+[mode="motion"] .panel .canvas-container .dynamic.wave {
   opacity: 0.2;
+}
+.panel .canvas-container .cursor {
+  pointer-events: none;
+}
+.panel .canvas-container .cursor > div {
+  position: absolute;
+}
+.panel .canvas-container .cursor .cur-spacebox {
+  border: 1px solid black;
+  box-sizing: border-box;
+}
+.panel .canvas-container .cursor .cur-vline,
+.panel .canvas-container .cursor .cur-hline,
+.panel .canvas-container .cursor .cur-topmark,
+.panel .canvas-container .cursor .cur-leftmark {
+  background-color: #a00000;
+}
+.panel .canvas-container .cursor .cur-linear,
+.panel .canvas-container .cursor .cur-targetline {
+  height: 1px;
+  transform-origin: 0 0;
+}
+.panel .canvas-container .cursor .cur-linear {
+  background: repeating-linear-gradient(to right, #700000 0 5px, transparent 5px 20px);
+}
+.panel .canvas-container .cursor .cur-targetline {
+  background: repeating-linear-gradient(to right, #0056b3 0 2px, transparent 2px 4px);
+}
+.panel .canvas-container .cursor .cur-target {
+  background-color: #0056b3;
+  border-radius: 50%;
 }
 .panel .canvas-container .subpanel {
   width: 100%;

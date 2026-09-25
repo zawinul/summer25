@@ -28,6 +28,11 @@ let reverb;
 
 let voc_requested = 0;
 let voc_received = 0;
+// latenze dell'AudioContext, campionate insieme a playbackStats: baseLatency e'
+// il buffer interno del contesto, cioe' quanto audio il browser renderizza per
+// volta - su mobile e' grosso, e determina quanti frame servono di scorta nella
+// coda del worklet (v. frameQueueTarget nel worklet)
+let audioLatency = {};
 
 const wavePrefix = 'data/waves/';
 
@@ -54,7 +59,27 @@ model = (function () {
 		if (audioContext) return;
 
 		try {
-			audioContext = new (window.AudioContext || window.webkitAudioContext)();
+			// ?sr=<hz>: v. app-shell.js. Senza il flag si prende il sample rate del
+			// dispositivo, come sempre
+			const AC = window.AudioContext || window.webkitAudioContext;
+			// ?latency=<hint>: v. app-shell.js
+			const acOptions = {};
+			if (window.APP_LATENCY_HINT)
+				acOptions.latencyHint = window.APP_LATENCY_HINT;
+			// su mobile il percorso a bassa latenza del dispositivo e' troppo stretto:
+			// buffer da pochi millisecondi che il sistema non riesce a riempire sempre
+			// in tempo, e ogni colpo mancato e' un click. Misurato su Android: col
+			// buffer di default scariche continue (su Android si sentono anche su una
+			// sinusoide nuda, senza niente del vocoder - v. test-tone.html). 100ms e'
+			// il valore trovato all'ascolto: 'playback' toglieva i click ma chiedeva un
+			// buffer talmente grande da rendere il pad inservibile.
+			// ?latency=interactive torna al default del dispositivo, ?latency=<secondi>
+			// per ritentare la taratura
+			else if (window.APP_SITUATION == 'mobile')
+				acOptions.latencyHint = .1;
+			audioContext = new AC(acOptions);
+			log(`AudioContext a ${audioContext.sampleRate} Hz, `
+				+ `buffer interno ${(audioContext.baseLatency * 1000).toFixed(1)} ms`);
 			window.ctx = audioContext; // debug: accesso globale all'AudioContext
 			// playbackStats (se supportato dal browser): contatori di glitch
 			// lato output device, letti a intervalli e mostrati in testa al
@@ -64,6 +89,13 @@ model = (function () {
 			else
 				playbackStatsInterval = setInterval(() => {
 					playbackStats = audioContext.playbackStats;
+					audioLatency = {
+						base_ms: audioContext.baseLatency * 1000,
+						output_ms: (audioContext.outputLatency || 0) * 1000,
+						// frame di un hop che stanno in un buffer di uscita: quanti wrap
+						// il worklet fa dentro una sola raffica
+						frames_per_buffer: audioContext.baseLatency * audioContext.sampleRate / (fftSize / overlap)
+					};
 				}, 1000);
 			await audioContext.suspend();
 
@@ -75,6 +107,7 @@ model = (function () {
 
 			await initVocoderWorker();
 			await initVocoderOscillator();
+			applyFrameQueueFlag();
 
 			// main gain
 			masterGainNode = audioContext.createGain();
@@ -192,6 +225,20 @@ model = (function () {
 		log('Worker vocoder inizializzato');
 	}
 
+	// La scorta di frame nella coda del worklet vive nel worklet stesso
+	// (frameQueueTarget, 3 frame ~= 64ms a 48kHz). Avevo provato a scalarla sul
+	// buffer di uscita, nell'ipotesi che il thread audio renderizzasse un buffer
+	// intero per volta senza svuotare la coda dei messaggi: la misura l'ha
+	// smentita (w.burst nel pannello resta 1) e in cambio sommava latenza a quella
+	// del buffer, rendendo il pad inservibile. Qui resta solo l'override di
+	// ?queue=<n>, per ritarare all'ascolto - ogni frame di scorta e' un hop
+	function applyFrameQueueFlag() {
+		if (!window.APP_FRAME_QUEUE)
+			return;
+		log(`coda frame del worklet forzata a ${window.APP_FRAME_QUEUE} (?queue)`);
+		vocoderOscillatorNode.port.postMessage({ type: 'set-frame-queue', target: window.APP_FRAME_QUEUE });
+	}
+
 	function setAmp(dB) {
 		let amp = dbToAmplitude(dB);
 		masterGainNode.gain.setTargetAtTime(amp, audioContext.currentTime, 0.01);
@@ -241,6 +288,15 @@ model = (function () {
 		}
 		if (d.type == 'monitor') {
 			oscMonitor = d.data;
+			// il pannello debug si riempie da debugStatus() (pad-view.js), che
+			// altrimenti gira solo sugli eventi di puntatore/tastiera: a dito
+			// staccato dal pad - il caso in cui si vanno a guardare i contatori
+			// dei frame in ritardo - resterebbe congelato. Il monitor del worklet
+			// arriva una volta al secondo, e ridisegnare il pannello a quel ritmo
+			// non costa nulla. I contatori del worker (m.*) sono ripresi da
+			// workerMonitor al giro successivo, quindi al massimo un secondo tardi
+			if (window.mousepad)
+				mousepad.debugStatus();
 		}
 	}
 
@@ -290,7 +346,6 @@ model = (function () {
 			}
 			voc_received++;
 			//console.log(`voc_requested: ${voc_requested}, voc_received: ${voc_received}`)
-
 		}
 		if (d.type == 'graph-data') {
 			let graphData = d.data;
@@ -363,8 +418,15 @@ model = (function () {
 		let presetlist = await fetch('data/presets/list.json');
 		presetlist = await presetlist.json();
 		let p = presetlist.find(x => x.name == name);
-		if (!p)
+		if (!p) {
+			// silenzioso fino a ieri: un nome sbagliato in ?preset= non caricava
+			// nessuna wave e il vocoder produceva frame di zeri, cioe' silenzio -
+			// indistinguibile da un problema audio. Nota: il nome e' quello del
+			// campo "name" di list.json, non quello del file (che ha il .v2)
+			console.warn(`preset "${name}" non trovato in data/presets/list.json: `
+				+ `nomi disponibili: ${presetlist.map(x => x.name).join(', ')}`);
 			return;
+		}
 		let url = `data/presets/${p.file}.s25`
 		await loadPreset(url);
 	}

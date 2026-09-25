@@ -127,7 +127,6 @@ padModel = (function () {
 						data.forcey = true;
 					}
 					vocoderWorker.postMessage({ type: 'set-status', data })
-					mousepad.clearInfo();
 				}
 				else {
 					dragging = false;

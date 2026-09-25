@@ -129,6 +129,26 @@
 			log('diagnostica: custom effect escluso (?noeffect)');
 		if (window.APP_NO_MERGE)
 			log('diagnostica: custom merge escluso (?nomerge)');
+		// diagnostica ?latency=<secondi>|playback|interactive: latencyHint
+		// dell'AudioContext. Di default il browser sceglie il percorso a bassa
+		// latenza: sui telefoni sono buffer da pochi millisecondi (v. a.base_ms nel
+		// pannello), che il sistema deve riempire senza mai mancare un colpo - e un
+		// solo colpo mancato e' un click. Su mobile il default dell'app e' 100ms
+		// (v. initAudio in model.js), qui si ritara: 'interactive' torna al
+		// comportamento del dispositivo, 'playback' chiede il buffer piu' grande
+		// possibile (senza click, ma il pad diventa inservibile)
+		const lat = params.get('latency');
+		window.APP_LATENCY_HINT = lat && (isFinite(parseFloat(lat)) ? parseFloat(lat) : lat) || 0;
+		if (window.APP_LATENCY_HINT)
+			log('diagnostica: latencyHint = ' + window.APP_LATENCY_HINT + ' (?latency)');
+		// diagnostica ?queue=<n>: frame di scorta nella coda del worklet. Ogni
+		// frame e' un hop di latenza in piu' fra pad e suono (~21ms a 48kHz) e un
+		// frame in meno di tolleranza sui ritardi del worker: serve a cercare a
+		// orecchio il minimo che non fa glitch
+		const q = parseInt(params.get('queue'), 10);
+		window.APP_FRAME_QUEUE = isFinite(q) && q >= 0 ? q : 0;
+		if (window.APP_FRAME_QUEUE)
+			log('diagnostica: coda frame forzata a ' + window.APP_FRAME_QUEUE + ' (?queue)');
 
 		// ?norecord disattiva il modulo di registrazione (worklet incluso) e
 		// la sua finestrella: la situazione "mobile" lo implica sempre

@@ -42,6 +42,59 @@ class Vocoder extends AudioWorkletProcessor {
 		// Arrivano dal main thread come messaggio 'set'.
 		this.framesEnabled = true;
 		this.audioEnabled = true;
+		// Coda dei frame pronti arrivati dal worker (v. onMessage/'new-frame').
+		// Ogni wrap consuma la testa della coda e chiede un frame nuovo: con la
+		// coda tenuta a N frame, la risposta del worker ha N hop di tempo prima
+		// che tocchi il suo turno (un hop = hopSize/sampleRate, ~21ms coi valori
+		// correnti). Prima non c'era coda e si consumava sempre l'ultimo frame
+		// arrivato, cioe' esattamente un hop di tempo: oltre quello si ripeteva
+		// il frame precedente, ed e' il click che si sente.
+		this.frameQueue = [];
+		// frame da tenere in coda a regime: e' un jitter buffer, assorbe i buchi
+		// nella consegna del worker. Non basta coprire la latenza di un messaggio:
+		// sul telefono un frame costa in media 7-14ms e nei picchi sfiora il budget
+		// di un hop (v. m.frame_max_ms contro m.budget_ms nel pannello), quindi i
+		// frame arrivano a grappoli con dei buchi in mezzo. 3 = ~64ms di margine a
+		// 48kHz, che e' anche la latenza a regime che si paga fra pad e suono
+		this.frameQueueTarget = 3;
+		// Grappolo massimo che il worker puo' consegnare in una volta: quando ha
+		// accumulato richieste ne produce fino a MAX_PENDING di fila. E' la
+		// costante MAX_PENDING di vocoder.js, duplicata qui come le altre costanti
+		// condivise fra i tre contesti - se cambia la', va cambiata qui
+		this.workerMaxPending = 6;
+		// Tetto della coda: deve contenere la scorta piu' un grappolo intero.
+		// Con un tetto piu' basso si buttavano proprio i frame di scorta arrivati
+		// in gruppo, quelli che servivano a coprire il buco successivo, e la coda
+		// oscillava fra pieno e vuoto - w.frames_dropped e w.frames_starved che
+		// crescono entrambi, irregolarmente
+		this.frameQueueMax = this.frameQueueTarget + this.workerMaxPending;
+		// wrap in cui la coda era vuota e si e' dovuto ripetere lastFrame: e'
+		// esattamente il glitch da frame in ritardo, contato qui e riportato nel
+		// pannello debug (v. monitor())
+		this.frameStarved = 0;
+		// frame ricevuti dal worker e frame buttati perche' la coda era piena: il
+		// confronto fra frames_received qui e n_delivered nel worker dice se i
+		// frame consegnati arrivano davvero, e quanti si perdono per il tetto
+		this.framesReceived = 0;
+		this.framesDropped = 0;
+		// gli stessi conteggi nell'ultimo secondo, azzerati da monitor(): i
+		// cumulativi si leggono male a occhio su un pannello che si aggiorna una
+		// volta al secondo, e un tasso stimato a mano vale poco. wraps_s e' il
+		// numero di frame che l'oscillatore consuma in un secondo
+		// (sampleRate/hopSize, ~47 a 48kHz) ed e' il riferimento per tutti gli altri
+		this.wrapsInSecond = 0;
+		this.starvedInSecond = 0;
+		this.receivedInSecond = 0;
+		this.droppedInSecond = 0;
+		// quanti render quantum il thread audio macina in raffica: sul desktop
+		// process() viene chiamata ogni ~2.7ms, su mobile il buffer di uscita e'
+		// grosso e il browser ne renderizza molti di fila e poi dorme. Dentro una
+		// raffica i wrap si susseguono senza che la coda dei messaggi venga
+		// svuotata, quindi la coda dei frame deve coprire un'intera raffica
+		this.quantaInSecond = 0;
+		this.quantaBurst = 0;
+		this.maxQuantaBurst = 0;
+		this.lastProcessMs = 0;
 		// fase dei due toni di test (v. process()), tenuta fra un blocco e
 		// l'altro perche' la sinusoide non salti a ogni render quantum
 		this.testPhLeft = 0;
@@ -67,6 +120,7 @@ class Vocoder extends AudioWorkletProcessor {
 			this.outFrames[i] = this.createOutBuffer(fftSize, i, i * fftSize / overlap);
 
 		this.lastFrame = new Float32Array(fftSize).fill(0);
+		this.primeFrameQueue();
 		// scratch del render quantum per customEffect.processBlock, allocati alla
 		// prima process() (la dimensione del blocco non e' nota qui) e riusati -
 		// v. process()
@@ -85,6 +139,28 @@ class Vocoder extends AudioWorkletProcessor {
 		this.port.postMessage({ type: 'new-frame-request' });
 	}
 
+	// Un frame pronto, da qualunque via sia arrivato: in coda, e se la coda
+	// sfora il tetto si buttano i piu' vecchi (v. frameQueueMax).
+	onNewFrame(data) {
+		this.framesReceived++;
+		this.receivedInSecond++;
+		this.frameQueue.push(data);
+		while (this.frameQueue.length > this.frameQueueMax) {
+			this.frameQueue.shift();
+			this.framesDropped++;
+			this.droppedInSecond++;
+		}
+	}
+
+	// Chiede in anticipo i frame di scorta: a regime ogni wrap consuma un frame
+	// e ne chiede uno, quindi la scorta non si formerebbe mai da sola. Si innesca
+	// a init() e quando le richieste riprendono dopo un bypass 'new frames'.
+	primeFrameQueue() {
+		this.frameQueue.length = 0;
+		for (let i = 0; i < this.frameQueueTarget; i++)
+			this.askForANewFrame();
+	}
+
 	createOutBuffer(size, i, initialPh) {
 		let oscillator = this;
 		let ph = initialPh;
@@ -94,8 +170,18 @@ class Vocoder extends AudioWorkletProcessor {
 			ph++;
 			if (ph >= data.length) {
 				ph = 0;
+				// si consuma il frame piu' vecchio in coda; se la coda e' vuota il
+				// worker e' in ritardo e si ripete lastFrame - il frame duplicato
+				// nell'overlap-add e' il click che si sente
+				oscillator.wrapsInSecond++;
+				const next = oscillator.frameQueue.shift();
+				if (next)
+					oscillator.lastFrame.set(next);
+				else {
+					oscillator.frameStarved++;
+					oscillator.starvedInSecond++;
+				}
 				data.set(oscillator.lastFrame);
-				//if (i==0 || i==2)
 				// checkbox "new frames" del pannello debug: se spenta il worker non
 				// viene piu' interpellato, l'overlap-add continua a girare sull'ultimo
 				// frame ricevuto
@@ -115,13 +201,31 @@ class Vocoder extends AudioWorkletProcessor {
 			this.port.postMessage({ type: 'initialized' });
 		}
 		if (d.type === 'set') {
+			const wasEnabled = this.framesEnabled;
 			Object.assign(this, d.value);
+			// riaccendendo 'new frames' la coda e' vuota (nessuno ha chiesto frame
+			// per tutta la durata del bypass): va reinnescata, altrimenti si
+			// resterebbe senza scorta fino al prossimo init
+			if (this.framesEnabled && !wasEnabled)
+				this.primeFrameQueue();
 			if (d.clearDelay)
 				clearDelay();
 		}
 
+		if (d.type === 'set-frame-queue') {
+			// il main thread dimensiona la scorta sul buffer di uscita del
+			// dispositivo (v. sizeFrameQueue in model.js). Il tetto resta scorta piu'
+			// un grappolo intero del worker
+			this.frameQueueTarget = Math.min(12, Math.max(2, d.target | 0));
+			this.frameQueueMax = this.frameQueueTarget + this.workerMaxPending;
+			this.primeFrameQueue();
+		}
+
 		if (d.type === 'new-frame') {
-			this.lastFrame.set(d.data)
+			// d.data e' una copia fresca (structured clone), si accoda com'e'.
+			// lastFrame non si aggiorna qui ma al wrap, quando il frame viene
+			// davvero messo in uscita (v. createOutBuffer)
+			this.onNewFrame(d.data);
 		}
 		if (d.type === 'dump-request') {
 			console.log('dump-request received');
@@ -175,10 +279,34 @@ class Vocoder extends AudioWorkletProcessor {
 				// eco dei due flag di debug: nel pannello si vede lo stato vero
 				// qui dentro, non quello dei bottoni - se non cambia, il
 				// messaggio 'set' non sta arrivando al worklet
-				framesEnabled: this.framesEnabled, audioEnabled: this.audioEnabled
+				framesEnabled: this.framesEnabled, audioEnabled: this.audioEnabled,
+				// frame in ritardo: wrap in cui la coda dei frame era vuota e si e'
+				// ripetuto l'ultimo frame (il glitch da frame duplicato). Contatore
+				// cumulativo, non azzerato: se sale mentre si guarda, sta glitchando
+				frames_starved: this.frameStarved,
+				frames_received: this.framesReceived,
+				frames_dropped: this.framesDropped,
+				// i tassi al secondo, quelli da leggere: wraps_s e' quanti frame
+				// servono, received_s quanti ne arrivano, starved_s quanti mancano
+				// all'appello e dropped_s quanti se ne buttano
+				wraps_s: this.wrapsInSecond,
+				received_s: this.receivedInSecond,
+				starved_s: this.starvedInSecond,
+				dropped_s: this.droppedInSecond,
+				frames_queued: this.frameQueue.length,
+				// render quantum nell'ultimo secondo e raffica piu' lunga vista:
+				// ~375/s a 48kHz, e sul desktop la raffica e' 1 o 2
+				quanta_s: this.quantaInSecond,
+				max_quanta_burst: this.maxQuantaBurst,
 			}
 		});
 		this.time_acc = 0;
+		this.wrapsInSecond = 0;
+		this.starvedInSecond = 0;
+		this.receivedInSecond = 0;
+		this.droppedInSecond = 0;
+		this.quantaInSecond = 0;
+		this.maxQuantaBurst = 0;
 		this.osc_time_acc = 0;
 		this.effect_time_acc = 0;
 		this.delay_time_acc = 0;
@@ -200,6 +328,15 @@ class Vocoder extends AudioWorkletProcessor {
 		// disponibile ovunque, e la risoluzione al ms basta per un monitor
 		// aggregato al secondo
 		const t0 = Date.now();
+		this.quantaInSecond++;
+		if (t0 == this.lastProcessMs)
+			this.quantaBurst++;
+		else {
+			if (this.quantaBurst > this.maxQuantaBurst)
+				this.maxQuantaBurst = this.quantaBurst;
+			this.quantaBurst = 1;
+			this.lastProcessMs = t0;
+		}
 		const wetOuput = outputs[VOCODER_OUTPUT];
 		const wetLeft = wetOuput[0];
 		const wetRight = wetOuput[1];

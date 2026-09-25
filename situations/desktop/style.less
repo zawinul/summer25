@@ -270,7 +270,9 @@ button.padmode {
 		position: absolute;
 
 		//border: 2px solid red;
-		canvas.dynamic {
+		// I layer del pad: le due <img> (wave, wavebar) e il contenitore del
+		// cursore. Prima erano cinque canvas, da cui la classe .dynamic.
+		.dynamic {
 			border: 1px solid black;
 			width: 100%;
 			height: 100%;
@@ -278,9 +280,61 @@ button.padmode {
 			left: 0;
 			top: 0;
 			background: none;
+			user-select: none;
 
 			[mode="motion"] &.wave {
 				opacity: .2;
+			}
+		}
+
+		// Il layer del cursore: i click sul pad li gestisce il listener su
+		// document in pad-view.js, quindi non deve intercettare il puntatore.
+		// I figli li posiziona showOscStatus() scrivendo su element.style.
+		.cursor {
+			pointer-events: none;
+
+			>div {
+				position: absolute;
+			}
+
+			// il riquadro dell'area centrale, prima una strokeRect() dentro il
+			// disegno di wavebar
+			.cur-spacebox {
+				border: 1px solid black;
+				box-sizing: border-box;
+			}
+
+			// la croce del cursore e i due trattini sulle bande
+			.cur-vline,
+			.cur-hline,
+			.cur-topmark,
+			.cur-leftmark {
+				background-color: #a00000;
+			}
+
+			// le due linee tratteggiate: un <div> alto 1px ruotato attorno al
+			// proprio estremo sinistro (v. setSegment()). Il tratteggio e' un
+			// gradiente ripetuto e non un `dashed`, perche' il CSS non permette
+			// di scegliere la lunghezza del vuoto: qui 5 su 20 e 2 su 4, come i
+			// vecchi setLineDash([5, 15]) e setLineDash([2, 2])
+			.cur-linear,
+			.cur-targetline {
+				height: 1px;
+				transform-origin: 0 0;
+			}
+
+			.cur-linear {
+				background: repeating-linear-gradient(to right, #700000 0 5px, transparent 5px 20px);
+			}
+
+			.cur-targetline {
+				background: repeating-linear-gradient(to right, #0056b3 0 2px, transparent 2px 4px);
+			}
+
+			// il pallino del target, visibile durante il drag
+			.cur-target {
+				background-color: #0056b3;
+				border-radius: 50%;
 			}
 		}
 

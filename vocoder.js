@@ -5,7 +5,19 @@ importScripts("common.js");
 importScripts("contour-key.js");
 importScripts("custom-merge.js");
 
-let requested = false;
+// Frame chiesti dal worklet e non ancora consegnati. E' un contatore e non un
+// flag: con un booleano due richieste arrivate a ridosso l'una dell'altra
+// (comprese quelle di innesco della coda del worklet) collassavano in un solo
+// frame prodotto. Il tetto evita che il worker resti a rincorrere all'infinito
+// quando non ce la fa.
+let pending = 0;
+// Tetto delle richieste arretrate: quante ne puo' recuperare il worker dopo un
+// rallentamento. Piu' alto vuol dire che un buco si recupera invece di restare
+// un debito permanente, ma il grappolo di frame che ne esce deve stare nella
+// coda del worklet: v. workerMaxPending in vocoder-osc.worklet.js, che duplica
+// questa costante (come le altre condivise fra i tre contesti) - se cambia qui,
+// va cambiata la'
+const MAX_PENDING = 6;
 let processing = false;
 let n_requested = 0;
 let n_delivered = 0;
@@ -27,18 +39,58 @@ let mergeMaxTimeAcc = 0;
 // valori correnti) e fatto ripetere l'ultimo frame buono all'oscillatore -
 // mergeCallMaxMs e' quella singola chiamata piu' lenta vista nel secondo
 let mergeCallMaxMs = 0;
+// tempo speso a produrre frame: mergeTimeAcc conta solo customMerge.doIt(),
+// questi contano tutto processAndSend() - le due analisi, il merge, la
+// risintesi. frameMaxMs e' il frame singolo piu' lento visto nell'ultimo
+// secondo: se supera il budget (un hop, v. budget_ms) il worklet e' rimasto
+// senza frame e ha ripetuto l'ultimo, cioe' il glitch
+let frameTimeAcc = 0;
+let frameMaxMs = 0;
+let framesInSecond = 0;
 let nextMonitorTime = 0;
 let lastHeapSize = null;
 let gcDropCount = 0;
 
-const yield = () => new Promise(resolve => setTimeout(resolve, 0));
+// Cede il turno alla coda dei task del worker, per far passare i messaggi
+// arretrati (set-status, new-frame-request) fra un frame e l'altro. Non si usa
+// setTimeout(0): il clamping dei timer annidati lo porta a un minimo di 4ms
+// dopo pochi livelli di annidamento, e con un frame ogni hopSize (~21ms coi
+// valori correnti) era latenza pura sul percorso critico dei frame audio. Un
+// messaggio su MessageChannel e' un task come gli altri, ma senza clamp.
+const drainChannel = new MessageChannel();
+const drainWaiting = [];
+drainChannel.port1.onmessage = () => {
+	const resolve = drainWaiting.shift();
+	if (resolve) resolve();
+};
+const drainMessages = () => new Promise(resolve => {
+	drainWaiting.push(resolve);
+	drainChannel.port2.postMessage(0);
+});
 
 function reportMonitor() {
 	if (mergeTimeAcc > mergeMaxTimeAcc)
 		mergeMaxTimeAcc = mergeTimeAcc;
 	const data = {
 		time_acc: mergeTimeAcc, max_time_acc: mergeMaxTimeAcc,
-		call_max_ms: mergeCallMaxMs
+		call_max_ms: mergeCallMaxMs,
+		// quanti frame sono stati chiesti e quanti consegnati da inizio sessione,
+		// piu' quelli consegnati nell'ultimo secondo: dicono subito se il worker
+		// non ce la fa (delivered_s molto sotto i frame al secondo richiesti)
+		// oppure se non gli arrivano richieste (n_requested fermo)
+		n_requested, n_delivered, delivered_s: framesInSecond,
+		// tempo per frame: somma nell'ultimo secondo e frame peggiore
+		frame_time_acc: frameTimeAcc, frame_max_ms: frameMaxMs,
+		// budget per frame = un hop. Dipende dal sample rate del dispositivo:
+		// a 48kHz con fftSize 4096 e overlap 4 sono ~21ms, a 96kHz la meta'
+		budget_ms: sampleRate ? hopSize / sampleRate * 1000 : 0,
+		sample_rate: sampleRate,
+		// lunghezza delle due wave caricate, 0 se non sono mai arrivate: con
+		// entrambe a 0 fillNextFrame esce subito riempiendo di zeri, cioe'
+		// silenzio a costo zero - ed e' indistinguibile da "tutto sotto controllo"
+		// se non lo si guarda (v. frame_time_acc)
+		wave_x: waveX && waveX != emptyWave ? waveX.len : 0,
+		wave_y: waveY && waveY != emptyWave ? waveY.len : 0
 	};
 	// performance.memory: estensione solo Chrome/Blink, non standard - qui
 	// siamo pero' in un Worker classico (non l'AudioWorklet, dove performance
@@ -54,6 +106,9 @@ function reportMonitor() {
 	self.postMessage({ type: 'monitor', data });
 	mergeTimeAcc = 0;
 	mergeCallMaxMs = 0;
+	frameTimeAcc = 0;
+	frameMaxMs = 0;
+	framesInSecond = 0;
 }
 
 
@@ -84,6 +139,14 @@ let inparams = {
 
 	lfowave: LFOWAVE_SINE,
 	lfodeltaph: 0,
+	// non dichiararlo qui costava caro: computeLfo fa Math.pow(.5,
+	// lfostepglide*8), e con undefined il glide diventa NaN. outparams.lfox si
+	// accumula con +=, quindi un solo frame calcolato prima che arrivi il primo
+	// set-status lasciava lfox a NaN per sempre - e un NaN in posx+lfox finisce
+	// in starts, che e' una Int32Array: NaN diventa 0 e l'analisi legge sempre
+	// il campione 0, cioe' suono con lo spettro immobile. Ogni parametro va
+	// dichiarato qui col tipo giusto (v. CLAUDE.md e la skill /add-param)
+	lfostepglide: 0,
 
 	scale: 1,
 	steps: 0,
@@ -159,6 +222,9 @@ function incrementPosition() {
 	outparams.maxdist = tractionRescale(inparams.traction);
 
 	if (inparams.dragging) {
+		// dx,dy: difference between target and current position
+		// dx,dy will be used to update the current position based on the target position
+		// if traction is less than 1, the movement will be limited based on the distance and maxdist (maxdist is function of traction)
 		let dx = inparams.targetx - outparams.posx;
 		let dy = inparams.targety - outparams.posy;
 		if (inparams.traction < 1) {
@@ -175,7 +241,8 @@ function incrementPosition() {
 		outparams.posx = clip(outparams.posx + dx, 0, 1);
 		outparams.posy = clip(outparams.posy + dy, 0, 1);
 	}
-	else if (enabled) {
+	else /* if (enabled) */ {
+		// speedx,speedy are the linear motion 		
 		let incx = linearSpeedRescale(inparams.speedx);
 		let incy = linearSpeedRescale(inparams.speedy);
 		outparams.incx = waveX ? incx * (fftSize / overlap) / waveX.len : 0;
@@ -217,8 +284,17 @@ function computeLfo() {
 	let newX = lfowaveX(inparams.lfowave, v * inparams.speedmultx, inparams.lfodeltaph) * xamp;
 	let newY = lfowaveY(inparams.lfowave, v * inparams.speedmulty, inparams.lfodeltaph) * yamp;
 	let glide = Math.pow(.5, inparams.lfostepglide*8);
+	// rete di sicurezza: lfox/lfoy si accumulano, quindi un singolo valore non
+	// finito (un parametro non ancora arrivato, o non dichiarato in inparams) li
+	// avvelenerebbe per il resto della sessione
+	if (!isFinite(glide))
+		glide = 1;
 	outparams.lfox += (newX - outparams.lfox) * glide;
 	outparams.lfoy += (newY - outparams.lfoy) * glide;
+	if (!isFinite(outparams.lfox))
+		outparams.lfox = 0;
+	if (!isFinite(outparams.lfoy))
+		outparams.lfoy = 0;
 }
 
 
@@ -273,16 +349,14 @@ getGraphData.ret = {};
 getGraphData.pos = [];
 
 let frameX, frameY, mergedFrame;
-async function fillNextFrame(memory) {
+function fillNextFrame(memory) {
 
-	if (waveY == emptyWave && waveY == emptyWave) {
+	if (waveX == emptyWave && waveY == emptyWave) {
 		memory.fill(0);
 		return;
 	}
 	frameX = waveX.getAnalizedFrame(outparams.posx + outparams.lfox, memory);
-	await yield();
 	frameY = waveY.getAnalizedFrame(outparams.posy + outparams.lfoy, memory);
-	await yield();
 	
 	
 	if (inparams.transposeX != 0) {
@@ -306,7 +380,6 @@ async function fillNextFrame(memory) {
 		transpose(mergedFrame.magnitudes, mergedFrame.phaseDeviation, f => f * fact);
 	}
 
-	await yield();
 
 	// aggiustamenti per errori vari
 	if (mergedFrame.magnitudes)
@@ -511,10 +584,7 @@ self.onmessage = async function (event) {
 		}
 	}
 	if (type == 'new-frame-request') {
-		n_requested++;
-		requested = true;
-		if (!processing)
-			processAndSendLoop();
+		onFrameRequest();
 		return;
 	}
 
@@ -527,30 +597,41 @@ self.onmessage = async function (event) {
 	});
 };
 
+// Una richiesta di frame dal worklet, rimbalzata dal main thread.
+function onFrameRequest() {
+	n_requested++;
+	pending = Math.min(pending + 1, MAX_PENDING);
+	if (!processing)
+		processAndSendLoop();
+}
+
 async function processAndSendLoop() {
 	// processing va a true qui, in modo sincrono, prima di ogni await: un
 	// 'new-frame-request' che arriva mentre il loop e' attivo trova il guard
-	// gia' alzato e si limita a riarmare `requested`, invece di aprire un
+	// gia' alzato e si limita a incrementare `pending`, invece di aprire un
 	// secondo processAndSendLoop concorrente sullo stesso stato condiviso
 	processing = true;
-	while (requested) {
-		requested = false;
+	while (pending > 0) {
+		pending--;
 		try {
-			await processAndSend();
+			processAndSend();
 		} catch (error) {
 			console.log(error);
 		}
 		// svuoto eventualmente la coda dei messaggi
-		await new Promise(resolve => setTimeout(resolve, 0));
+		await drainMessages();
 	}
 	processing = false;
 }
 
-async function processAndSend() {
+function processAndSend() {
+	// Date.now() e non now() di common.js: in fondo a questa funzione c'e' un
+	// `const now = Date.now()` che ombreggia il now() globale per tutto lo scope
+	const t0 = Date.now();
 	try {
 		incrementPosition();
 		computeLfo();
-		await fillNextFrame(outBuffer);
+		fillNextFrame(outBuffer);
 		//outparams.elapsed = now() - t0;
 	} catch (error) {
 		console.log(error);
@@ -565,6 +646,11 @@ async function processAndSend() {
 		});
 	}
 	n_delivered++;
+	const frameMs = Date.now() - t0;
+	frameTimeAcc += frameMs;
+	framesInSecond++;
+	if (frameMs > frameMaxMs)
+		frameMaxMs = frameMs;
 
 	self.postMessage({
 		type: 'new-frame',

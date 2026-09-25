@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<!--
+	Test isolato: i click vengono dal percorso audio del dispositivo o dal nostro
+	vocoder? Qui non c'e' niente del vocoder - nessun worker, nessun frame,
+	nessun effetto: solo una sinusoide continua. Se si sente sporca, il problema
+	e' sotto l'applicazione.
+	Quattro combinazioni: sinusoide generata da un AudioWorklet (lo stesso
+	meccanismo dell'app) oppure da un OscillatorNode nativo (nessun codice
+	nostro sul thread audio), con il buffer di uscita di default oppure grande
+	(latencyHint 'playback'). Va servito via localhost o https.
+-->
+<html lang="it">
+
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Test tono continuo</title>
+	<style>
+		body {
+			font-family: system-ui, sans-serif;
+			margin: 0;
+			padding: 16px;
+			background: #14161a;
+			color: #e6e8ec;
+			font-size: 16px;
+		}
+
+		h1 {
+			font-size: 1.1rem;
+			margin: 0 0 4px;
+		}
+
+		p.hint {
+			color: #99aaaa;
+			margin: 0 0 16px;
+			line-height: 1.5;
+		}
+
+		button {
+			display: block;
+			width: 100%;
+			font-size: 1.05rem;
+			padding: 14px 16px;
+			margin-bottom: 10px;
+			border: 1px solid #333;
+			border-radius: 8px;
+			background: #1e2128;
+			color: #e6e8ec;
+			text-align: left;
+		}
+
+		button.on {
+			background: #a00000;
+			border-color: #a00000;
+			color: #fff;
+		}
+
+		button small {
+			display: block;
+			color: #99aaaa;
+			margin-top: 3px;
+		}
+
+		button.on small {
+			color: #ffd9d9;
+		}
+
+		#stop {
+			background: #333;
+			text-align: center;
+		}
+
+		table {
+			border-collapse: collapse;
+			margin-top: 14px;
+			width: 100%;
+		}
+
+		th,
+		td {
+			border: 1px solid #333;
+			padding: 6px 8px;
+			text-align: right;
+			font-variant-numeric: tabular-nums;
+		}
+
+		th:first-child,
+		td:first-child {
+			text-align: left;
+			color: #99aaaa;
+		}
+
+		.bad {
+			color: #ff8080;
+		}
+	</style>
+</head>
+
+<body>
+	<h1>Tono continuo</h1>
+	<p class="hint">Un tono pulito vuol dire percorso audio sano. Se lo senti sporco, i click non
+		vengono dal vocoder. Prova le quattro combinazioni e ascolta.</p>
+
+	<button data-mode="worklet" data-latency="">AudioWorklet, buffer di default
+		<small>lo stesso meccanismo dell'app</small></button>
+	<button data-mode="worklet" data-latency="playback">AudioWorklet, buffer grande
+		<small>latencyHint "playback"</small></button>
+	<button data-mode="native" data-latency="">OscillatorNode nativo, buffer di default
+		<small>nessun codice nostro sul thread audio</small></button>
+	<button data-mode="native" data-latency="playback">OscillatorNode nativo, buffer grande
+		<small>latencyHint "playback"</small></button>
+	<button id="stop">Stop</button>
+
+	<table id="stats"></table>
+
+	<script>
+		let ctx = null, node = null, monitor = {}, timer = null;
+
+		function row(k, v, bad) {
+			return `<tr><td>${k}</td><td class="${bad ? 'bad' : ''}">${v}</td></tr>`;
+		}
+
+		function render() {
+			const s = ctx && ctx.playbackStats ? ctx.playbackStats : {};
+			let h = row('stato', ctx ? ctx.state : '-');
+			if (ctx) {
+				h += row('sample rate', ctx.sampleRate + ' Hz');
+				h += row('buffer interno (baseLatency)', (ctx.baseLatency * 1000).toFixed(1) + ' ms');
+				h += row('latenza di uscita', ((ctx.outputLatency || 0) * 1000).toFixed(1) + ' ms');
+			}
+			// playbackStats: contatori del dispositivo, non nostri. Se underrunEvents
+			// cresce mentre senti i click, il buffer di uscita si sta svuotando e il
+			// problema e' sotto l'applicazione
+			if (s.underrunEvents !== undefined) {
+				h += row('underrun del dispositivo', s.underrunEvents, s.underrunEvents > 0);
+				h += row('durata degli underrun', (s.underrunDuration || 0).toFixed(4) + ' s', s.underrunDuration > 0);
+				h += row('audio totale', (s.totalDuration || 0).toFixed(1) + ' s');
+			}
+			else
+				h += row('underrun del dispositivo', 'playbackStats non supportato');
+			if (monitor.block !== undefined) {
+				h += row('blocco', monitor.block + ' campioni');
+				h += row('chiamate al secondo', monitor.quanta_s);
+				// una pausa fra due chiamate piu' lunga del buffer significa che il
+				// buffer si e' svuotato prima di essere riempito: e' il click
+				const budget = ctx ? ctx.baseLatency * 1000 : 0;
+				h += row('pausa massima fra chiamate', monitor.gap_max_ms + ' ms',
+					budget && monitor.gap_max_ms > budget);
+			}
+			document.getElementById('stats').innerHTML = h;
+		}
+
+		async function stop() {
+			if (timer)
+				clearInterval(timer);
+			timer = null;
+			if (node)
+				try { node.stop ? node.stop() : node.disconnect(); } catch (e) { /* gia' fermo */ }
+			node = null;
+			if (ctx)
+				await ctx.close();
+			ctx = null;
+			monitor = {};
+			document.querySelectorAll('button[data-mode]').forEach(b => b.classList.remove('on'));
+			render();
+		}
+
+		async function start(btn) {
+			await stop();
+			btn.classList.add('on');
+			const opts = {};
+			if (btn.dataset.latency)
+				opts.latencyHint = btn.dataset.latency;
+			ctx = new (window.AudioContext || window.webkitAudioContext)(opts);
+			await ctx.resume();
+
+			if (btn.dataset.mode == 'native') {
+				node = ctx.createOscillator();
+				node.frequency.value = 220;
+				const g = ctx.createGain();
+				g.gain.value = .2;
+				node.connect(g);
+				g.connect(ctx.destination);
+				node.start();
+			}
+			else {
+				if (!ctx.audioWorklet) {
+					alert('audioWorklet non disponibile: serve un secure context (https o localhost)');
+					return;
+				}
+				await ctx.audioWorklet.addModule('test-tone.worklet.js');
+				node = new AudioWorkletNode(ctx, 'test-tone');
+				node.port.onmessage = e => { monitor = e.data; };
+				node.connect(ctx.destination);
+			}
+			timer = setInterval(render, 500);
+			render();
+		}
+
+		document.querySelectorAll('button[data-mode]').forEach(b =>
+			b.addEventListener('click', () => start(b)));
+		document.getElementById('stop').addEventListener('click', stop);
+		render();
+	</script>
+</body>
+
+</html>

@@ -81,7 +81,7 @@ body.mobile .panel {
   flex: 1;
   min-height: 0;
 }
-body.mobile .canvas-container canvas.dynamic {
+body.mobile .canvas-container .dynamic {
   touch-action: none;
 }
 .mobile-preset-list {

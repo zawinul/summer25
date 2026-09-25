@@ -817,64 +817,75 @@ mousepad = (function () {
 		ctx.restore();
 	}
 
-	// Dump oscillator input/output state into the debug monitor element.
+	// Riempie il monitor di debug. Solo le righe che servono: la finestra e'
+	// piccola, e un pannello pieno di numeri che non si guardano nasconde quelli
+	// che contano. Prefissi: a.= AudioContext (main thread), w.= worklet,
+	// m.= worker (merge/frame), o.= posizione dell'oscillatore, i.= ingressi.
 	function debugStatus() {
-		let d = {}
-		// stato vero dei due bypass letto dentro il worklet (non quello dei
-		// bottoni): se non segue i bottoni, il messaggio 'set' non arriva -
-		// v. setOscDebugFlags() in model.js e monitor() nel worklet
-		d['w.frames'] = oscMonitor.framesEnabled ?? 'n/d';
-		d['w.audio'] = oscMonitor.audioEnabled ?? 'n/d';
-		// In testa: i contatori dei resize tenuti da view.js - quanti ne sono
-		// stati applicati davvero (dopo il debounce), durata dell'ultimo e picco.
-		if (window.view && view.getResizeStats)
-			Object.assign(d, view.getResizeStats());
-		// audioContext.playbackStats (se supportato dal browser): contatori
-		// di glitch lato output device - frame "fallback" inseriti per underrun
-		// su durata totale - campionati ogni secondo da initAudio() in model.js.
-		// In testa perche' indica se un glitch viene dal device audio di sistema
-		// piuttosto che dalla nostra pipeline (worklet/worker qui sotto)
-		for (let k in playbackStats)
-			if (typeof playbackStats[k] === 'number')
-				d['a.' + k] = playbackStats[k];
-		// carico CPU, in testa: ms spesi nell'ultimo secondo (e relativo picco) in
-		// process() nel worklet (w.*) e in customMerge.doIt() nel worker (m.*) -
-		// v. monitor()/reportMonitor() in vocoder-osc.worklet.js/vocoder.js.
-		// m.heap_mb/m.gc_drops: heap del worker e conteggio dei cali di heap fra
-		// un campione e l'altro, un indizio indiretto di garbage collection (non
-		// c'e' un evento diretto "e' girato il GC"); assenti se performance.memory
-		// non esiste nel browser (n/d nel pannello, non un crash)
-		d['w.time_acc'] = oscMonitor.time_acc;
-		d['w.max_time_acc'] = oscMonitor.max_time_acc;
-		// scomposizione di w.time_acc nelle tre fasi di process() nel worklet:
-		// overlap-add dell'oscillatore, effetto (script o pan cablato con
-		// ?noeffect), delay stereo - dove va il tempo quando ?noeffect non lo cambia
-		d['w.osc_time_acc'] = oscMonitor.osc_time_acc;
-		d['w.effect_time_acc'] = oscMonitor.effect_time_acc;
-		d['w.delay_time_acc'] = oscMonitor.delay_time_acc;
-		// max_time_acc e' il picco della SOMMA per secondo: un secondo puo'
-		// sommare poco pur contenendo una singola chiamata che ha sforato il
-		// budget (render quantum nel worklet, intervallo fra due frame nel
-		// worker) e prodotto un glitch udibile - call_max_ms e' quella singola
-		// chiamata piu' lenta vista nel secondo, il numero che conta davvero
-		d['w.call_max_ms'] = oscMonitor.call_max_ms;
-		d['m.time_acc'] = workerMonitor.time_acc;
-		d['m.max_time_acc'] = workerMonitor.max_time_acc;
-		d['m.call_max_ms'] = workerMonitor.call_max_ms;
-		d['m.heap_mb'] = workerMonitor.heap_mb ?? 'n/d';
-		d['m.gc_drops'] = workerMonitor.gc_drops ?? 'n/d';
-		// for (let k in oscInStatus)
-		// 	d['i.' + k] = oscInStatus[k];
-		// for (let k in oscOutStatus)
-		// 	d['o.' + k] = oscOutStatus[k];
+		let d = {};
+		const n2 = v => typeof v == 'number' ? v.toFixed(2) : v;
+
+		// Posizione dell'oscillatore e bersaglio del pad: se o.pos non si muove il
+		// suono resta spettralmente fermo, e la causa e' a monte (motion, drag);
+		// se o.pos si muove ma il suono e' fermo, i frame non arrivano al worklet
+		// (v. w.starved_s)
+		if (oscOutStatus)
+			d['o.pos'] = `${n2(oscOutStatus.posx)} ${n2(oscOutStatus.posy)}`;
+		if (oscOutStatus)
+			d['o.lfo'] = `${n2(oscOutStatus.lfox)} ${n2(oscOutStatus.lfoy)}`;
+		if (oscInStatus) {
+			d['i.target'] = `${n2(oscInStatus.targetx)} ${n2(oscInStatus.targety)}`;
+			d['i.dragging'] = oscInStatus.dragging;
+		}
+
+		// Percorso dei frame, dal worker al worklet. w.wraps_s e' quanti frame
+		// l'oscillatore consuma in un secondo (~47 a 48kHz) ed e' il metro di
+		// tutti gli altri: received_s quanti ne arrivano, starved_s quante volte
+		// la coda era vuota e si e' ripetuto l'ultimo frame (suono immobile se
+		// succede sempre, click se succede a tratti), dropped_s quanti se ne
+		// buttano perche' la coda e' piena
+		d['w.wraps_s'] = oscMonitor.wraps_s ?? 'n/d';
+		d['w.received_s'] = oscMonitor.received_s ?? 'n/d';
+		d['w.starved_s'] = oscMonitor.starved_s ?? 'n/d';
+		d['w.dropped_s'] = oscMonitor.dropped_s ?? 'n/d';
+		d['w.queued'] = oscMonitor.frames_queued ?? 'n/d';
+
+		// Il worker: frame consegnati al secondo, costo per frame contro il budget
+		// disponibile (un hop). m.frame_max_ms vicino a m.budget_ms vuol dire che
+		// il worker e' al limite. m.waves a 0/0 = nessuna wave caricata, il worker
+		// produce zeri e non c'e' suono
+		d['m.delivered_s'] = workerMonitor.delivered_s ?? 'n/d';
+		d['m.frame_ms_s'] = workerMonitor.frame_time_acc ?? 'n/d';
+		d['m.frame_max_ms'] = workerMonitor.frame_max_ms ?? 'n/d';
+		d['m.budget_ms'] = n2(workerMonitor.budget_ms ?? 'n/d');
+		d['m.waves'] = `${workerMonitor.wave_x ?? '?'} ${workerMonitor.wave_y ?? '?'}`;
+		d['m.merge_max_ms'] = workerMonitor.call_max_ms ?? 'n/d';
+
+		// Il thread audio: tempo speso in process() nell'ultimo secondo e chiamata
+		// piu' lenta (sopra il render quantum e' un click), e la raffica piu'
+		// lunga di quantum consecutivi - se e' alta il thread audio renderizza a
+		// scatti e la coda dei frame deve coprire un intero scatto
+		d['w.ms_s'] = oscMonitor.time_acc ?? 'n/d';
+		d['w.call_max_ms'] = oscMonitor.call_max_ms ?? 'n/d';
+		d['w.burst'] = oscMonitor.max_quanta_burst ?? 'n/d';
+
+		// L'uscita audio: buffer interno del contesto e latenza di uscita, frame
+		// del vocoder che stanno in un buffer (da cui si dimensiona la coda, v.
+		// sizeFrameQueue), e gli underrun contati dal dispositivo - se crescono,
+		// il vuoto si crea sotto l'applicazione (v. test-tone.html)
+		for (let k in audioLatency)
+			d['a.' + k] = n2(audioLatency[k]);
+		if (playbackStats && playbackStats.underrunEvents !== undefined) {
+			d['a.underruns'] = playbackStats.underrunEvents;
+			d['a.underrun_s'] = n2(playbackStats.underrunDuration);
+		}
 
 		function getVal(k) {
 			if (typeof (d[k]) == 'number') return d[k].toFixed(4);
 			return d[k];
 		}
-		let txt = Object.keys(d).map(x => `${x.padStart(12, ' ')}: ${getVal(x)}`).join('\n');
+		let txt = Object.keys(d).map(x => `${x.padStart(14, ' ')}: ${getVal(x)}`).join('\n');
 		$('.debug-monitor').text(txt);
-
 	}
 
 	// Render a text message on the info canvas overlay.
