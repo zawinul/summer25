@@ -22,12 +22,16 @@ onda, si limita a fare il pan.</p>
 		<tr><td><code>t</code></td><td>indice del campione dall'avvio, solo in <b>process</b></td></tr>
 		<tr><td><code>mem</code></td><td>oggetto libero che sopravvive fra una chiamata e l'altra</td></tr>
 		<tr><td><code>sampleRate</code></td><td>campioni al secondo</td></tr>
+		<tr><td><code>fftSize</code>, <code>nbands</code></td><td>dimensione della FFT e numero di bande (<code>fftSize / 2</code>)</td></tr>
 		<tr><td><code>pan</code></td><td>il cursore Pan, da 0 a 1 - un parametro come gli altri, va applicato dallo scriptlet</td></tr>
 		<tr><td><code>wleft</code>, <code>wright</code></td><td>i pesi equal-power del pan, gia' pronti (<code>Math.cos(pan*.5*Math.PI)</code> e <code>Math.sin(pan*.5*Math.PI)</code>) - <code>left = sample * wleft; right = sample * wright;</code> e' il pan neutro</td></tr>
 		<tr><td><code>p1</code> … <code>p8</code></td><td>gli otto cursori sotto agli editor, da 0 a 1, salvati con l'effetto</td></tr>
 		<tr><td><code>ux</code>, <code>uy</code></td><td>dove punta l'utente nella drag area, da 0 a 1 — un loro cambiamento rilancia <b>onChange</b></td></tr>
 		<tr><td><code>cx</code>, <code>cy</code></td><td>la posizione corrente col <i>motion</i> applicato, da 0 a 1 — cambia di continuo ma <b>non</b> rilancia onChange, leggila in <b>process</b></td></tr>
 		<tr><td><code>hzToKey(hz)</code>, <code>keyToHz(key)</code></td><td>conversione Hz &lt;-&gt; numero di nota MIDI (69 = A4 = 440 Hz), es. <code>hzToKey(440) === 69</code></td></tr>
+		<tr><td><code>hzToBand(hz)</code>, <code>bandToHz(band)</code></td><td>conversione Hz &lt;-&gt; indice intero della banda in cui cade la frequenza (0 &hellip; <code>nbands</code>), es. <code>sx[hzToBand(440)]</code></td></tr>
+		<tr><td><code>rnd()</code>, <code>rnd(x)</code></td><td>numero casuale in [0,1): senza argomento come <code>Math.random()</code>, con argomento pseudo-casuale deterministico (stesso <code>x</code>, stesso valore)</td></tr>
+		<tr><td><code>clamp(v,lo,hi)</code>, <code>lerp(a,b,t)</code></td><td>utilit&agrave;</td></tr>
 	</tbody>
 </table>
 

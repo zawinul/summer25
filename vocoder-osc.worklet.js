@@ -107,7 +107,7 @@ class Vocoder extends AudioWorkletProcessor {
 		this.sampleRate = sampleRate = _sampleRate;
 		this.outFrames = [];
 		initDelay(sampleRate, 3 * sampleRate);
-		customEffect.init(sampleRate);
+		customEffect.init(sampleRate, fftSize);
 		this.sampleCount = 0;
 		// diagnostica ?noeffect (v. app-shell.js/model.js): customEffect non gira
 		// proprio, ne' per compilare uno scriptlet ne' per il fallback col pan di

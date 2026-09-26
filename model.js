@@ -349,7 +349,7 @@ model = (function () {
 		}
 		if (d.type == 'graph-data') {
 			let graphData = d.data;
-			log('graph data received');
+			//log('graph data received');
 			//log({graphData});
 			window.graphData = graphData;
 			view.drawMeters(graphData);
@@ -544,10 +544,30 @@ model = (function () {
 		// di libreria/utente gia' presenti in locale; qui invece il preset
 		// porta il proprio codice ed e' autosufficiente - va applicato dopo,
 		// cosi' vince lui sull'eventuale corrispondenza per nome
+		// preset senza alcuna indicazione (ne' codice ne' nome), o con un nome
+		// che non c'e' fra i preset in locale: setup neutro (bypass / mix), non
+		// quello rimasto dal preset caricato prima - nel secondo caso si avvisa
+		let missing = [];
 		if (obj.effect && obj.effect.scripts)
 			customEffectEdit.restoreDoc(obj.effect);
+		else if (!restoreByName(customEffectEdit, obj.par['effect-preset']))
+			missing.push(`audio effect "${obj.par['effect-preset']}"`);
 		if (obj.merge && obj.merge.scripts)
 			customEdit.restoreDoc(obj.merge);
+		else if (!restoreByName(customEdit, obj.par['merge-mode']))
+			missing.push(`combine mode "${obj.par['merge-mode']}"`);
+		if (missing.length)
+			setTimeout(() => alert(`This preset uses ${missing.join(' and ')}, not available here: reset to neutral.`), 1);
+	}
+
+	// il giro per nome l'ha gia' fatto paramStore (sopra); qui si ripiega sul
+	// neutro se il nome manca o non e' fra i preset noti. Ritorna false solo
+	// se c'era un nome ma non e' stato trovato.
+	function restoreByName(editor, name) {
+		if (name && editor.hasPreset(name))
+			return true;
+		editor.restoreNeutral();
+		return !name;
 	}
 
 	function savePreset() {

@@ -25,10 +25,11 @@ frame per frame. Formano un blocco unico: si provano e si salvano insieme.</p>
 		<tr><td><code>mousex</code>, <code>mousey</code></td><td>la posizione corrente sul pad, da 0 a 1</td></tr>
 		<tr><td><code>t</code>, <code>count</code></td><td>millisecondi e frame dall'avvio</td></tr>
 		<tr><td><code>mem</code></td><td>oggetto libero che sopravvive fra una chiamata e l'altra</td></tr>
-		<tr><td><code>randomizer(seed)</code></td><td>ritorna una funzione <code>x =&gt; [0,1)</code> deterministica</td></tr>
+		<tr><td><code>rnd()</code>, <code>rnd(x)</code></td><td>numero casuale in [0,1): senza argomento come <code>Math.random()</code>, con argomento pseudo-casuale deterministico (stesso <code>x</code>, stesso valore)</td></tr>
 		<tr><td><code>contour(spectrum, resolution)</code></td><td>inviluppo delle ampiezze di uno spettro (<code>sx</code> o <code>sy</code>): ritorna una <b>funzione</b> <code>freq =&gt; ampiezza</code> che interpola il profilo, campionato a punti equispaziati in semitoni (non in Hz). <code>resolution</code> da 0 (pochi punti, mosse ampie) a 1 (un punto per banda circa). Vedi il preset <i>X * contour(Y)</i>.</td></tr>
 		<tr><td><code>contourDisplay</code></td><td>oggetto <code>{ x, y, m }</code>, di default <code>null</code>: <b>process</b> puo' assegnare a ciascun campo una funzione di <code>contour</code> per disegnarla nei meter di X, Y e merged. Azzerato a ogni frame prima di <b>process</b>: chi non la riassegna quel frame resta senza curva.</td></tr>
 		<tr><td><code>hzToKey(hz)</code>, <code>keyToHz(key)</code></td><td>conversione Hz &lt;-&gt; numero di nota MIDI (69 = A4 = 440 Hz), es. <code>hzToKey(440) === 69</code></td></tr>
+		<tr><td><code>hzToBand(hz)</code>, <code>bandToHz(band)</code></td><td>conversione Hz &lt;-&gt; indice intero della banda in cui cade la frequenza (0 &hellip; <code>nbands</code>), es. <code>sx[hzToBand(440)]</code></td></tr>
 		<tr><td><code>clamp(v,lo,hi)</code>, <code>lerp(a,b,t)</code></td><td>utilit&agrave;</td></tr>
 		<tr><td><code>emit(f, a)</code></td><td>chiamala una volta per ogni punto dello spettro d'uscita, quanti ne servono</td></tr>
 	</tbody>

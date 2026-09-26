@@ -61,8 +61,6 @@ paramNames.p2 = 'right';
 mem.fmin = 100;
 mem.fmax = 2000;
 mem.n = 10;
-mem.rndx = randomizer(1);
-mem.rndy = randomizer(2);
 
 #random sine:onChange
 const left = p1;
@@ -73,8 +71,8 @@ const fright = mem.fmin * Math.pow(mem.fmax / mem.fmin, right);
 mem.freqsx = [];
 mem.freqsy = [];
 for (let i = 0; i < mem.n; i++) {
-	mem.freqsx.push(lerp(fleft, fright, mem.rndx(i)));
-	mem.freqsy.push(lerp(fleft, fright, mem.rndy(i)));
+	mem.freqsx.push(lerp(fleft, fright, rnd(i)));
+	mem.freqsy.push(lerp(fleft, fright, rnd(1000 + i)));
 }
 
 #random sine:process

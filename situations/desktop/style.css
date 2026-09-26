@@ -773,6 +773,38 @@ body#the-body.fullscreen .no-fullscreen {
   background-color: #ffcc80;
   color: #4e342e;
 }
+/* copia gemella di play/pause e volume (v. view.js buildTransportMirror) */
+.ce-modal .transport-mirror {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 6px;
+  padding-left: 12px;
+  border-left: 1px solid #546e7a;
+}
+.ce-modal .transport-mirror .tm-pause {
+  min-width: 56px;
+  padding: 3px 10px;
+  border: none;
+  border-radius: 3px;
+  background-color: #007bff;
+  color: #ffffff;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ce-modal .transport-mirror .tm-vol {
+  font-size: 15px;
+}
+.ce-modal .transport-mirror .tm-amp {
+  width: 120px;
+}
+.ce-modal .transport-mirror .tm-amp-value {
+  width: 58px;
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 12px;
+  white-space: nowrap;
+}
 .ce-modal .ce-panes {
   flex: 1 1 auto;
   display: flex;

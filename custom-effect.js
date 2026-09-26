@@ -38,10 +38,38 @@
 	                da _updatePanWeights() ogni volta che pan cambia via setParams
 */
 
-// utilita' offerte agli scriptlet: conversione Hz <-> numero di nota MIDI
-// (69 = A4 = 440 Hz), es. hzToKey(440) === 69
+// utilita' offerte agli scriptlet (oltre a mem): copia identica di quelle di
+// custom-merge.js (il worklet non puo' fare importScripts), cosi' i due tipi di
+// scriptlet hanno in mano gli stessi strumenti. Se ne cambi una, cambia
+// anche l'altra copia
+const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+// conversione Hz <-> numero di nota MIDI (69 = A4 = 440 Hz), es. hzToKey(440) === 69
 const hzToKey = hz => 69 + 12 * Math.log2(hz / 440);
 const keyToHz = key => 440 * Math.pow(2, (key - 69) / 12);
+// conversione Hz <-> indice di banda: la banda i e' centrata su
+// i * sampleRate / fftSize, quindi si arrotonda al centro piu' vicino e si
+// limita a 0..fftSize/2, come calcolaIndiceEDifferenzaFaseDaFrequenza (common.js)
+const hzToBand = hz => Math.round(clamp(hz * cfg.fftSize / cfg.sampleRate, 0, cfg.fftSize / 2));
+const bandToHz = band => band * cfg.sampleRate / cfg.fftSize;
+// rnd(): Math.random(). rnd(x): pseudo-casuale in [0,1) funzione solo di x
+// (stesso x, stesso valore), anche per x vicini fra loro (1 e 1.001 danno
+// valori scorrelati): hash dei 64 bit del double con il finalizer di murmur3.
+// Non alloca nulla, si puo' chiamare per campione
+const rndF64 = new Float64Array(1);
+const rndU32 = new Uint32Array(rndF64.buffer);
+function rnd(x) {
+	if (x === undefined)
+		return Math.random();
+	rndF64[0] = x;
+	let h = rndU32[0] ^ Math.imul(rndU32[1] ^ 0x5bd1e995, 0x9e3779b1);
+	h ^= h >>> 16;
+	h = Math.imul(h, 0x85ebca6b);
+	h ^= h >>> 13;
+	h = Math.imul(h, 0xc2b2ae35);
+	h ^= h >>> 16;
+	return (h >>> 0) / 4294967296;
+}
 
 // init puo' assegnare cfg.paramNames.pN per rinominare la label sotto al
 // cursore nella modale: p1..p8 restano invece i nomi delle variabili viste
@@ -57,6 +85,8 @@ function _defaultParamNames() {
 
 const cfg = {
 	sampleRate: 0,
+	fftSize: 0,
+	nbands: 0,
 	pan: .5,
 	wleft: 0, wright: 0,
 	p1: .5, p2: .5, p3: .5, p4: .5,
@@ -64,7 +94,10 @@ const cfg = {
 	paramNames: _defaultParamNames(),
 	ux: .5, uy: .5,
 	cx: .5, cy: .5,
-	hzToKey, keyToHz
+	clamp, lerp,
+	hzToKey, keyToHz,
+	hzToBand, bandToHz,
+	rnd
 };
 const mem = {};
 
@@ -87,8 +120,10 @@ let ready = false;
 const INIT_PREAMBLE = 1;
 const PROCESS_PREAMBLE = 4;
 
-function init(sampleRate) {
+function init(sampleRate, fftSize) {
 	cfg.sampleRate = sampleRate;
+	cfg.fftSize = fftSize;
+	cfg.nbands = fftSize / 2;
 }
 
 function isReady() {

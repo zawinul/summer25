@@ -97,7 +97,8 @@ view = (function () {
 		$par('amp').on('input', function () {
 			const value = parseFloat($(this).val());
 			model.setAmp(value);
-			$('#amp-value').text(value.toFixed(1) + ' dB');
+			$('#amp-value, .transport-mirror .tm-amp-value').text(value.toFixed(1) + ' dB');
+			$('.transport-mirror .tm-amp').val(value);
 		});
 
 		// merge-mode e' il selettore di preset della custom merge: se ne occupa
@@ -239,7 +240,32 @@ view = (function () {
 	// Toggle audio pause/resume then refresh the button label.
 	function togglePauseUI() {
 		model.togglePause();
-		$('#btn-pause-text').text(isSuspended ? 'play' : 'pause');
+		$('#btn-pause-text, .transport-mirror .tm-pause-text').text(isSuspended ? 'play' : 'pause');
+	}
+
+	// Copia gemella di play/pause e volume per l'header del code editor (custom
+	// merge / custom effect), cosi' non serve chiudere la modale per fermare
+	// l'audio. Nessun attributo par: il valore vero resta nello slider [par=amp]
+	// (preset compresi), la copia lo pilota via 'input' e viene riallineata dai
+	// due handler qui sopra. Creata a ogni apertura, sparisce con la modale.
+	function buildTransportMirror() {
+		const amp = $par('amp');
+		const box = $('<div class="transport-mirror"></div>');
+		$('<button type="button" class="tm-pause" title="play / pause"><span class="tm-pause-text"></span></button>')
+			.on('click', togglePauseUI)
+			.appendTo(box);
+		$('<span class="tm-vol">🕩</span>').appendTo(box);
+		$('<input type="range" class="tm-amp">')
+			.attr({ min: amp.attr('min'), max: amp.attr('max'), step: amp.attr('step'), list: amp.attr('list') })
+			.val(amp.val())
+			.on('input', function () {
+				amp.val($(this).val()).trigger('input');
+			})
+			.appendTo(box);
+		$('<span class="tm-amp-value"></span>').appendTo(box);
+		$('.tm-pause-text', box).text(isSuspended ? 'play' : 'pause');
+		$('.tm-amp-value', box).text(parseFloat(amp.val()).toFixed(1) + ' dB');
+		return box;
 	}
 
 	function setRecordingIndicator(on) {
@@ -636,6 +662,7 @@ view = (function () {
 		openModal,
 		closeModals,
 		setRecordingIndicator,
+		buildTransportMirror,
 	};
 
 })();

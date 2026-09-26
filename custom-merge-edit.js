@@ -152,6 +152,7 @@ let customEdit = (function () {
 				library: _libraryPresets,
 				user: _userPresets
 			},
+			headerExtra: view.buildTransportMirror,
 			help: _loadHelp,
 			actions: {
 				try: _doTry,
@@ -401,6 +402,17 @@ let customEdit = (function () {
 		return res;
 	}
 
+	// .s25 che non dice nulla sul merge (ne' codice ne' nome): si torna al
+	// preset di libreria neutro invece di tenersi quello del preset precedente
+	function restoreNeutral() {
+		const neutral = _findModePreset(NEUTRAL_PRESET_NAME);
+		if (!neutral) {
+			log(`preset neutro "${NEUTRAL_PRESET_NAME}" non trovato`);
+			return Promise.resolve({ ok: false });
+		}
+		return restoreDoc(neutral);
+	}
+
 	function _saveCurrent(doc) {
 		try {
 			localStorage.setItem(CURRENT_KEY, JSON.stringify({
@@ -519,6 +531,11 @@ let customEdit = (function () {
 			|| modeSelectPresets.user.find(p => p.name == name);
 	}
 
+	// esiste un preset (libreria o utente) con questo nome? - v. model.js restoreDataV2
+	function hasPreset(name) {
+		return !!_findModePreset(name);
+	}
+
 	// applica un preset e lo mette subito in onda: a differenza di Try/OK
 	// nella modale, qui non c'e' conferma - selezionare e' gia' la conferma
 	async function _applyModePreset(preset) {
@@ -590,6 +607,8 @@ let customEdit = (function () {
 		setParam,
 		getCurrentDoc,
 		restoreDoc,
+		restoreNeutral,
+		hasPreset,
 		onWorkletMessage
 	};
 })();

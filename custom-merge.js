@@ -27,7 +27,8 @@
 			mix          crossfade X/Y (0..1), alias merge
 			p1..p8       gli otto parametri utente della modale (0..1, salvati col preset)
 			mousex/mousey, t, count
-			randomizer   factory di rumore pseudo-casuale deterministico
+			rnd(x)       casuale in [0,1): senza argomento Math.random(), con
+			             argomento pseudo-casuale deterministico (stesso x, stesso valore)
 			contour      inviluppo delle ampiezze di uno spettro (v. sotto)
 			contourDisplay  { x, y, m }, di default null: process puo' assegnare a
 			             ciascun campo una funzione di contour (v. sopra) per farla
@@ -35,6 +36,7 @@
 			             prima di chiamare process: chi non la riassegna resta null.
 			clamp, lerp  utilita'
 			hzToKey, keyToHz  conversione Hz <-> numero di nota MIDI
+			hzToBand, bandToHz  conversione Hz <-> indice (intero) di banda
 			emit(f, a)   DEVE chiamarla una volta per ogni punto dello spettro
 			             d'uscita, senza vincoli sul numero di chiamate (non piu'
 			             un return: emit scrive in un pool di oggetti { f, a }
@@ -60,12 +62,36 @@ let customMerge = (function () {
 		console.log(...pars);
 	}
 
-	// utilita' offerte agli scriptlet (oltre a mem e randomizer)
+	// utilita' offerte agli scriptlet (oltre a mem). clamp..rnd sono copiate
+	// identiche in custom-effect.js (il worklet non puo' fare importScripts):
+	// se ne cambi una, cambia anche l'altra copia
 	const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
 	const lerp = (a, b, t) => a + (b - a) * t;
 	// conversione Hz <-> numero di nota MIDI (69 = A4 = 440 Hz), es. hzToKey(440) === 69
 	const hzToKey = hz => 69 + 12 * Math.log2(hz / 440);
 	const keyToHz = key => 440 * Math.pow(2, (key - 69) / 12);
+	// conversione Hz <-> indice di banda: la banda i e' centrata su
+	// i * sampleRate / fftSize, quindi si arrotonda al centro piu' vicino e si
+	// limita a 0..fftSize/2, come calcolaIndiceEDifferenzaFaseDaFrequenza (common.js)
+	const hzToBand = hz => Math.round(clamp(hz * cfg.fftSize / cfg.sampleRate, 0, cfg.fftSize / 2));
+	const bandToHz = band => band * cfg.sampleRate / cfg.fftSize;
+	// rnd(): Math.random(). rnd(x): pseudo-casuale in [0,1) funzione solo di x
+	// (stesso x, stesso valore), anche per x vicini fra loro (1 e 1.001 danno
+	// valori scorrelati): hash dei 64 bit del double con il finalizer di murmur3
+	const rndF64 = new Float64Array(1);
+	const rndU32 = new Uint32Array(rndF64.buffer);
+	function rnd(x) {
+		if (x === undefined)
+			return Math.random();
+		rndF64[0] = x;
+		let h = rndU32[0] ^ Math.imul(rndU32[1] ^ 0x5bd1e995, 0x9e3779b1);
+		h ^= h >>> 16;
+		h = Math.imul(h, 0x85ebca6b);
+		h ^= h >>> 13;
+		h = Math.imul(h, 0xc2b2ae35);
+		h ^= h >>> 16;
+		return (h >>> 0) / 4294967296;
+	}
 
 	/*
 		Inviluppo delle ampiezze di uno spettro { f, a } (sx o sy), campionato in
@@ -144,13 +170,15 @@ let customMerge = (function () {
 		sx: [],
 		sy: [],
 		sm: [],
-		randomizer: null,
 		contour,
 		contourDisplay: { x: null, y: null, m: null },
 		clamp,
 		lerp,
 		hzToKey,
 		keyToHz,
+		hzToBand,
+		bandToHz,
+		rnd,
 		emit
 	};
 	const mem = {};
@@ -168,32 +196,6 @@ let customMerge = (function () {
 	let accA = null;
 	// ultimo valore del mix, per far scattare onChange solo quando cambia
 	let lastMix = NaN;
-
-	function randomizer(seed) {
-		seed = seed || Math.random() * 1000;
-		/*
-		dato un valore float "seed" restituisce un numero pseudo-casuale tra 0 e 1, sempre lo stesso per lo stesso seed.
-		La funzione deve essere veloce e assicurare che anche a piccole variazioni di seed corrispondano numeri molto diversi (es. seed=1 e seed=1.001 devono restituire numeri molto diversi).
-		*/
-		function seedRandom(seed) {
-			// Hash function migliorata basata su algoritmo ad hoc
-			// Per ogni variabile seed piccola, genera un output altamente diverso
-
-			// Converte il seed in un valore intero a 32-bit usando XOR e shift
-			let x = Math.abs(seed);
-
-			// Applica operazioni non lineari per ottenere alta sensibilità
-			x = Math.sin(x) * 43758.5453;
-
-			// Sposta la parte decimale in posizioni diverse per aumentare la diversità
-			x = ((x * 2747636419) ^ (x >> 13)) * 0.000000000931322574615478515625;
-
-			// Estrae solo la parte frazionaria come risultato
-			return x - Math.floor(x);
-		}
-
-		return x=>seedRandom(seed + x);
-	}
 
 	// merge di default (nessuno scriptlet utente): semplice crossfade X/Y
 	function _defaultProc(_, _mem) {
@@ -215,8 +217,6 @@ let customMerge = (function () {
 		cfg.sx = Array.from({ length: cfg.nbands }, () => ({ f: 0, a: 0 }));
 		cfg.sy = Array.from({ length: cfg.nbands }, () => ({ f: 0, a: 0 }));
 		cfg.sm = Array.from({ length: cfg.nbands }, () => ({ f: 0, a: 0 }));
-
-		cfg.randomizer = randomizer;
 
 		// +1 perche' calcolaIndiceEDifferenzaFaseDaFrequenza puo' arrivare a fftSize/2
 		accF = new Float32Array(cfg.nbands + 1);

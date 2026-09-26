@@ -213,8 +213,8 @@ mousepad = (function () {
 
 	// Refresh the human-readable labels next to each motion control.
 	function updateMotionUI() {
-		if (NO_DRAW)
-			return;
+		// if (NO_DRAW)
+		// 	return;
 		let p = $par("speedx");
 		let x = linearSpeedRescale(p.val() - 0);
 		$('.spaceright', p.parent()).text(x.toFixed(3) + ' *');

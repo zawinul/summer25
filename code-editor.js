@@ -31,6 +31,10 @@
 				// … il documento porta i valori in doc.params { p1: .5, … }; l'azione
 				// paramChange(doc) scatta a ogni movimento, senza uscire dal Try in prova
 			],
+			headerExtra: () => $('<div>…</div>'),
+			                                    // opzionale: elemento (o funzione che lo ritorna,
+			                                    // chiamata a ogni apertura) messo in coda all'header;
+			                                    // il chiamante ne gestisce eventi e sincronizzazione
 			presets: {                          // due categorie, distinte nella lista
 				libraryUrl: 'data/presets/effect-presets.json',   // letta via fetch, sola lettura
 				library: [ … ],                      // in alternativa/aggiunta, gia' pronti
@@ -208,6 +212,7 @@ let codeEditor = (function () {
 			params: params,
 			presets: o.presets || null,
 			help: o.help || null,
+			headerExtra: o.headerExtra || null,
 			actions: o.actions || {},
 			activeScript: SCRIPTS.indexOf(o.activeScript) >= 0 ? o.activeScript : 'process',
 			labels: Object.assign({
@@ -239,6 +244,11 @@ let codeEditor = (function () {
 		$('<span class="ce-dirty ce-hidden">*</span>').appendTo(header);
 		$('<span class="ce-kind"></span>').appendTo(header);
 		$('<input class="ce-desc" spellcheck="false" placeholder="comment">').appendTo(header);
+		if (opts.headerExtra) {
+			const extra = typeof opts.headerExtra == 'function' ? opts.headerExtra() : opts.headerExtra;
+			if (extra)
+				$(extra).addClass('ce-header-extra').appendTo(header);
+		}
 
 		const panes = $('<div class="ce-panes"></div>').appendTo(modal);
 		for (let script of SCRIPTS) {
