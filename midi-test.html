@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<!--
+	Test isolato del Web MIDI, prima di scrivere il modulo vero (v. MIDI.md).
+	Niente dell'app: solo requestMIDIAccess, le porte d'ingresso e un monitor.
+
+	Serve soprattutto a rispondere a una domanda (MIDI.md, par. 7.2): su Windows
+	una porta chiusa dal browser torna davvero libera per Reaper? I driver MIDI
+	classici di Windows danno una porta a un solo programma alla volta, e Chrome
+	in passato apriva tutti gli ingressi gia' alla requestMIDIAccess(). La
+	colonna "connection" dice cosa fa il browser: se passa a "open" subito dopo
+	la richiesta di accesso, senza aver premuto Apri, e' il caso peggiore.
+
+	Va servito via localhost o https, come l'app.
+-->
+<html lang="it">
+
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Test MIDI</title>
+	<style>
+		body {
+			font-family: system-ui, sans-serif;
+			margin: 0;
+			padding: 16px;
+			background: #14161a;
+			color: #e6e8ec;
+			font-size: 16px;
+			max-width: 900px;
+		}
+
+		h1 {
+			font-size: 1.1rem;
+			margin: 0 0 4px;
+		}
+
+		h2 {
+			font-size: 1rem;
+			margin: 20px 0 6px;
+		}
+
+		p.hint,
+		ol.hint {
+			color: #99aaaa;
+			margin: 0 0 12px;
+			line-height: 1.5;
+		}
+
+		button {
+			font-size: .95rem;
+			padding: 8px 12px;
+			margin: 0 6px 6px 0;
+			border: 1px solid #333;
+			border-radius: 6px;
+			background: #1e2128;
+			color: #e6e8ec;
+			cursor: pointer;
+		}
+
+		button:disabled {
+			opacity: .4;
+			cursor: default;
+		}
+
+		button.on {
+			background: #a00000;
+			border-color: #a00000;
+			color: #fff;
+		}
+
+		table {
+			border-collapse: collapse;
+			width: 100%;
+		}
+
+		th,
+		td {
+			border: 1px solid #333;
+			padding: 6px 8px;
+			text-align: left;
+			vertical-align: top;
+		}
+
+		th {
+			color: #99aaaa;
+			font-weight: normal;
+		}
+
+		td.small {
+			font-size: .8rem;
+			color: #99aaaa;
+			word-break: break-all;
+		}
+
+		.open {
+			color: #80ff80;
+		}
+
+		.pending {
+			color: #ffd080;
+		}
+
+		.bad {
+			color: #ff8080;
+		}
+
+		pre {
+			background: #0d0e11;
+			border: 1px solid #333;
+			border-radius: 6px;
+			padding: 8px;
+			height: 260px;
+			overflow-y: auto;
+			margin: 0;
+			font-size: .85rem;
+			line-height: 1.4;
+		}
+
+		label {
+			color: #99aaaa;
+			margin-right: 14px;
+		}
+	</style>
+</head>
+
+<body>
+	<h1>Test MIDI</h1>
+	<p class="hint" id="env"></p>
+
+	<h2>Procedura per Windows + Reaper</h2>
+	<ol class="hint">
+		<li>In Reaper (Preferences &gt; MIDI Devices) <b>disattiva</b> l'ingresso del controller, così è libero.</li>
+		<li>Qui premi <b>Richiedi accesso</b> e guarda la colonna <i>connection</i> <b>prima</b> di premere Apri:
+			se è già <span class="open">open</span>, il browser occupa le porte appena ha l'accesso.</li>
+		<li>Premi <b>Apri + ascolta</b> sul controller, muovi un knob: il monitor deve mostrarlo.</li>
+		<li>Premi <b>Chiudi</b>. In Reaper riattiva l'ingresso: se Reaper lo apre e riceve, <code>close()</code>
+			libera davvero la porta. Se Reaper dà errore, prova <b>Ricarica pagina</b> e riprova: se solo così si
+			libera, l'unico rilascio vero è non aver mai chiesto l'accesso.</li>
+		<li>Al contrario: con l'ingresso attivo in Reaper, qui premi Apri. Ci si aspetta un errore o
+			<i>connection</i> che resta <span class="pending">pending</span>/closed: annota cosa mostra, è il
+			messaggio che la modale dell'app dovrà spiegare.</li>
+	</ol>
+
+	<div>
+		<button id="access">Richiedi accesso</button>
+		<button id="reload">Ricarica pagina</button>
+	</div>
+
+	<h2>Ingressi</h2>
+	<table>
+		<thead>
+			<tr>
+				<th>nome</th>
+				<th>produttore</th>
+				<th>state</th>
+				<th>connection</th>
+				<th>azioni</th>
+				<th>id</th>
+			</tr>
+		</thead>
+		<tbody id="inputs">
+			<tr>
+				<td colspan="6" class="small">nessun accesso ancora</td>
+			</tr>
+		</tbody>
+	</table>
+
+	<h2>Monitor</h2>
+	<div>
+		<label><input type="checkbox" id="show-clock"> mostra clock / active sensing</label>
+		<label><input type="checkbox" id="show-state" checked> mostra statechange</label>
+		<button id="clear">Pulisci</button>
+	</div>
+	<pre id="log"></pre>
+
+	<script>
+		let access = null;
+		const listening = new Set();	// id delle porte con onmidimessage attivo
+		const logEl = document.getElementById('log');
+		const MAX_LINES = 400;
+		let lines = [];
+
+		function ts() {
+			const d = new Date();
+			return d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+		}
+
+		function esc(text) {
+			return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+		}
+
+		function log(text, cls) {
+			const safe = esc(text);
+			lines.push(`<span class="${cls || ''}">${ts()}  ${safe}</span>`);
+			if (lines.length > MAX_LINES)
+				lines = lines.slice(-MAX_LINES);
+			logEl.innerHTML = lines.join('\n');
+			logEl.scrollTop = logEl.scrollHeight;
+		}
+
+		function showEnv() {
+			const parts = [];
+			parts.push(window.isSecureContext ? 'secure context: sì' : '<span class="bad">secure context: NO (serve https o localhost)</span>');
+			parts.push(navigator.requestMIDIAccess ? 'Web MIDI: presente' : '<span class="bad">Web MIDI: assente in questo browser</span>');
+			parts.push(navigator.userAgent);
+			document.getElementById('env').innerHTML = parts.join(' · ');
+		}
+
+		// --- decodifica dei messaggi ---
+
+		const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+		function noteName(n) {
+			return NOTE_NAMES[n % 12] + (Math.floor(n / 12) - 1);
+		}
+
+		// null = messaggio da non mostrare (clock & co. col filtro attivo)
+		function describe(data) {
+			const st = data[0];
+			if (st >= 0xF0) {
+				const rt = { 0xF8: 'Clock', 0xFA: 'Start', 0xFB: 'Continue', 0xFC: 'Stop', 0xFE: 'Active Sensing', 0xFF: 'Reset', 0xF0: 'SysEx', 0xF2: 'Song Position', 0xF3: 'Song Select' };
+				const noisy = st == 0xF8 || st == 0xFE;
+				if (noisy && !document.getElementById('show-clock').checked)
+					return null;
+				return rt[st] || ('System 0x' + st.toString(16));
+			}
+			const type = st & 0xF0, ch = (st & 0x0F) + 1, d1 = data[1], d2 = data[2];
+			const c = `ch${String(ch).padStart(2)}`;
+			switch (type) {
+				case 0x80: return `${c}  Note Off   ${noteName(d1)} (${d1}) vel ${d2}`;
+				case 0x90: return d2 == 0
+					? `${c}  Note On    ${noteName(d1)} (${d1}) vel 0 = Note Off`
+					: `${c}  Note On    ${noteName(d1)} (${d1}) vel ${d2}`;
+				case 0xA0: return `${c}  Poly AT    ${noteName(d1)} (${d1}) = ${d2}`;
+				case 0xB0: return `${c}  CC ${String(d1).padStart(3)}     = ${d2}` + ccHint(d1);
+				case 0xC0: return `${c}  Program    ${d1}`;
+				case 0xD0: return `${c}  Chan AT    ${d1}`;
+				case 0xE0: {
+					const v = (d2 << 7) | d1;
+					return `${c}  Pitch Bend ${v} (${((v - 8192) / 8192).toFixed(3)})`;
+				}
+			}
+			return 'sconosciuto';
+		}
+
+		function ccHint(n) {
+			const names = { 1: 'mod', 7: 'volume', 10: 'pan', 64: 'sustain', 91: 'reverb', 120: 'All Sound Off', 121: 'Reset All Controllers', 123: 'All Notes Off' };
+			return names[n] ? `   (${names[n]})` : '';
+		}
+
+		function hex(data) {
+			return Array.from(data, b => b.toString(16).padStart(2, '0')).join(' ');
+		}
+
+		// --- porte ---
+
+		function onMessage(evt) {
+			const text = describe(evt.data);
+			if (text !== null)
+				log(`${evt.target.name.padEnd(20).slice(0, 20)}  ${hex(evt.data).padEnd(9)}  ${text}`);
+		}
+
+		function connClass(c) {
+			return c == 'open' ? 'open' : c == 'pending' ? 'pending' : '';
+		}
+
+		function render() {
+			const tb = document.getElementById('inputs');
+			tb.innerHTML = '';
+			if (!access)
+				return;
+			if (access.inputs.size == 0) {
+				tb.innerHTML = '<tr><td colspan="6" class="small">nessun ingresso MIDI visibile</td></tr>';
+				return;
+			}
+			for (const input of access.inputs.values()) {
+				const tr = document.createElement('tr');
+				const on = listening.has(input.id);
+				tr.innerHTML = `
+					<td>${esc(input.name)}</td>
+					<td>${esc(input.manufacturer || '-')}</td>
+					<td class="${input.state == 'connected' ? '' : 'bad'}">${input.state}</td>
+					<td class="${connClass(input.connection)}">${input.connection}</td>
+					<td></td>
+					<td class="small">${esc(input.id)}</td>`;
+				const cell = tr.children[4];
+				const bOpen = document.createElement('button');
+				bOpen.textContent = on ? 'in ascolto' : 'Apri + ascolta';
+				bOpen.className = on ? 'on' : '';
+				bOpen.disabled = on;
+				bOpen.onclick = () => openInput(input);
+				const bClose = document.createElement('button');
+				bClose.textContent = 'Chiudi';
+				bClose.onclick = () => closeInput(input);
+				cell.append(bOpen, bClose);
+				tb.appendChild(tr);
+			}
+		}
+
+		async function openInput(input) {
+			try {
+				// open() esplicito prima di onmidimessage (che aprirebbe comunque):
+				// cosi' un eventuale rifiuto (porta occupata) arriva qui come errore
+				await input.open();
+				input.onmidimessage = onMessage;
+				listening.add(input.id);
+				log(`aperta "${input.name}": connection = ${input.connection}`, 'open');
+			}
+			catch (e) {
+				log(`errore aprendo "${input.name}": ${e.name} ${e.message}`, 'bad');
+			}
+			render();
+		}
+
+		async function closeInput(input) {
+			input.onmidimessage = null;
+			listening.delete(input.id);
+			try {
+				await input.close();
+				log(`chiusa "${input.name}": connection = ${input.connection}`);
+			}
+			catch (e) {
+				log(`errore chiudendo "${input.name}": ${e.name} ${e.message}`, 'bad');
+			}
+			render();
+		}
+
+		async function requestAccess() {
+			if (!navigator.requestMIDIAccess) {
+				log('Web MIDI non disponibile', 'bad');
+				return;
+			}
+			try {
+				access = await navigator.requestMIDIAccess({ sysex: false });
+			}
+			catch (e) {
+				log(`accesso negato: ${e.name} ${e.message}`, 'bad');
+				return;
+			}
+			document.getElementById('access').disabled = true;
+			log(`accesso ottenuto: ${access.inputs.size} ingressi`);
+			// lo stato delle porte subito dopo l'accesso, prima di qualunque open():
+			// e' la risposta al punto 2 della procedura
+			for (const input of access.inputs.values())
+				log(`  "${input.name}": state = ${input.state}, connection = ${input.connection}`,
+					input.connection == 'open' ? 'pending' : '');
+			access.onstatechange = evt => {
+				const p = evt.port;
+				if (p.type == 'input' && document.getElementById('show-state').checked)
+					log(`statechange "${p.name}": state = ${p.state}, connection = ${p.connection}`, 'pending');
+				render();
+			};
+			render();
+		}
+
+		document.getElementById('access').onclick = requestAccess;
+		document.getElementById('reload').onclick = () => location.reload();
+		document.getElementById('clear').onclick = () => { lines = []; logEl.innerHTML = ''; };
+		showEnv();
+	</script>
+</body>
+
+</html>
