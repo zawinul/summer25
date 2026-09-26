@@ -36,13 +36,15 @@ The same DSP code is spread across three isolated contexts, and this is the main
 
 `vocoder-osc.worklet.js` registers `phase-vocoder-processor` with 0 inputs and a single stereo output, `VOCODER_OUTPUT = 0` (the mono dry output it used to expose fed only the old recorder and is gone). It pulls frames by posting `new-frame-request` up to the main thread, which relays it to the worker.
 
-Worker message dispatch is a flat chain of `if (type == …)` around `vocoder.js:551`.
+Worker message dispatch is a flat chain of `if (type == …)` around `vocoder.js:506`.
+
+**`AUDIO.md` is the starting point for anything audio**: where glitches actually come from (the device's output buffer, not the DSP), how a frame travels worklet → main → worker → main → worklet, the frame queue and the two audible signatures of starvation (clicks if intermittent, a frozen spectrum if constant), every row of the `?debug` panel and what a healthy value looks like, the two panel bypasses to run *before* forming a hypothesis, `test-tone.html`, and the full list of URL parameters.
 
 ## UI parameters use the `par` attribute
 
 Controls are bound by a custom `par="name"` HTML attribute, not by id. Read them with `$parval(name)` and select them with `$par(name)` (`view.js:11`). `$parval` coerces to Number unless the element carries an `isString` or `isBoolean` attribute.
 
-Worker-side, `set-status` coerces each incoming value against the *existing* type of `inparams[k]` (`vocoder.js:577`), so a new parameter must be pre-declared in `inparams` (`vocoder.js:27`) with a correctly-typed default — otherwise it arrives as a string. See the `/add-param` skill for the full wiring.
+Worker-side, `set-status` coerces each incoming value against the *existing* type of `inparams[k]` (`vocoder.js:550`), so a new parameter must be pre-declared in `inparams` (`vocoder.js:124`) with a correctly-typed default — otherwise it arrives as a string. An *undeclared* one is worse than mistyped: it stays `undefined` until the first `set-status`, and a single frame computed meanwhile can poison an accumulator for the whole session (this is what `lfostepglide` did to `outparams.lfox`, and a `NaN` position silently becomes sample 0 because it lands in an `Int32Array` — audible as a frozen spectrum with nothing in the console). See the `/add-param` skill for the full wiring.
 
 Presets auto-collect every `[par]` element, so adding a control changes the `.s25` payload; older presets just log `nel file manca il parametro "x"` and keep the HTML default.
 
