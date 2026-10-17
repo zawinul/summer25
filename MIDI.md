@@ -1,8 +1,8 @@
 # Controllo MIDI — specifica
 
-Stato: **bozza, niente implementato**. Raccoglie i requisiti, li confronta con
-il codice attuale e segna i punti da decidere (**[DA DECIDERE]**) con una
-proposta per ciascuno.
+Stato: **prima versione implementata** (`midi-model.js`, `midi-view.js`, v.
+sez. 9). I punti che erano **[DA DECIDERE]** sono decisi e segnati
+**Deciso**; il riepilogo e cio' che resta fuori sono in sez. 10.
 
 Base già esistente su cui appoggiarsi: `param-store.js` (Fase 1+2 di
 `param-architecture-plan.md`). `paramStore.set(nome, valore, {source})`
@@ -127,7 +127,7 @@ messaggio completo.
 
 ### 4.2 Canale
 
-**[DA DECIDERE]** Il requisito dice "canale di input". Proposta:
+**Deciso** (come da proposta):
 
 - un filtro **globale** `Omni | 1..16`, default Omni;
 - ogni riga di mappatura ha anche un campo canale opzionale (vuoto = segue il
@@ -170,9 +170,12 @@ Dalla `view.html` attuale:
 - **Pad**: `targetx`, `targety`. Attenzione: sono `input hidden` e il
   preset li applica passando da `mousepad.setTarget()` (`model.js`,
   `restoreDataV2`), non solo dal paramStore. Il MIDI deve fare lo stesso,
-  altrimenti il valore cambia ma il pad non si muove. **[DA DECIDERE]** proposta:
-  il MIDI muove il **target** (come il mouse), poi traction e motion agiscono
-  normalmente; non la posizione diretta.
+  altrimenti il valore cambia ma il pad non si muove. **Deciso**: il MIDI
+  muove il **target** (come il mouse), poi traction e motion agiscono
+  normalmente; non la posizione diretta (`pad-model.js` `midiTarget`). Come
+  col mouse tenuto premuto, nel worker `dragging` resta acceso finche'
+  arrivano messaggi e si spegne 2 s dopo l'ultimo, cosi' il motion lineare
+  riprende.
 - **Slider** (`type=range`): `amp`, `merge-mix`, `traction`, `speedx`,
   `speedy`, `lfofreq`, `lfoxamp`, `lfoyamp`, `lfodeltaph`, `lfostepglide`,
   `transposeX/Y/M`, `pan`, `ldelay`, `rdelay`, `feedback`, `pingpong`,
@@ -203,7 +206,7 @@ program caricato con l'editor Akai):
 | CC 91 (Reverb send) | `revsend` | GM |
 | CC 1 (Mod wheel / joystick Y) | `targety` | sull'MPK il joystick è la cosa più simile al pad |
 | Pitch Bend (joystick X) | `targetx` | idem; ritorna al centro quando lo si lascia (effetto voluto o no: provare) |
-| knob K1..K8 dell'MPK (tipicamente CC 70..77) | `merge.p1..p4`, `effect.p1..p4`? oppure `merge-mix`, `traction`, … | **[DA DECIDERE]** a gusto |
+| knob K1..K8 dell'MPK (CC 70..77) | CC 70..73 → `merge.p1..p4`, CC 74..77 → `effect.p1..p4` | **Deciso**: il significato lo decide lo script del preset (v. nota sotto) |
 
 Nota sui p1..p8: con una mappatura globale sono il posto naturale in cui un
 preset "personalizza" il controller senza salvare mappature. Il knob manda
@@ -253,7 +256,9 @@ La mappatura **non** si salva nei preset.
 - **Standard**: scritta nel codice (§5.3), sempre disponibile, "Ripristina
   standard" ci torna.
 - **Corrente**: quella in uso, standard o modificata con learn o a mano.
-  **[DA DECIDERE]** proposta: la si tiene nel `localStorage`, così una
+  **Deciso**: la si tiene nel `localStorage` (chiave `summer25-midi`, insieme
+  a modo, porta e canale; la standard si salva come `null`, cosi' un suo
+  ritocco nel codice arriva a chi non l'ha modificata), così una
   modifica sopravvive al ricaricamento della pagina senza passare da un file.
   Il `localStorage` è per browser e per origin: Live Server su `:5501`, la
   versione HTTPS e il sito su S3 hanno ciascuno la propria. Per questo serve
@@ -316,7 +321,11 @@ merge). Tre problemi concreti:
 3. **Cosa è cambiato?** Con un solo `onChange` per più messaggi, lo script non
    sa cosa è successo. Da qui `events` (§6.3).
 
-**[DA DECIDERE]** Alternativa pulita: un quarto scriptlet `onMidi` separato
+**Deciso**: `midi` in scope + `onChange`, come da requisito. Lo stato va
+solo agli script con `useMidi` (sez. 7.1): uno script che non lo dichiara
+non paga un `onChange` per ogni CC, e vede lo stato vuoto.
+
+Alternativa scartata per ora: un quarto scriptlet `onMidi` separato
 da `onChange`, chiamato con l'elenco degli eventi, lasciando `onChange` ai
 parametri. Separa il "parametro cambiato" dal "è arrivata una nota" e non
 costringe chi scrive un effetto senza MIDI a pensare al MIDI. Costa un tab in
@@ -336,6 +345,11 @@ events: [ { type: 'noteon', number: 36, value: 110, channel: 10 }, ... ]
 
 cioè i messaggi arrivati **dopo l'ultimo onChange**, svuotato a ogni
 spedizione (con un tetto, es. 64, per non esplodere durante un flood).
+
+Implementato cosi': `events` vale **solo dentro onChange**. Subito dopo ogni
+`onChange` (anche quelli per un cursore o per il mix) viene svuotato, cosi'
+l'`onChange` successivo non rivede gli stessi eventi e `process` non li
+ripete a ogni campione / frame.
 
 ### 6.4 Latenza: effect vs merge
 
@@ -487,7 +501,7 @@ Non nella prima versione, ma il formato di §5.1 ha già il campo `mode`:
 - Il **pitch bend** è già a 14 bit: sfruttarlo per `targetx` dà già un'idea
   di quanto conti la risoluzione.
 
-## 9. Architettura (proposta)
+## 9. Architettura
 
 | File | Contenuto |
 |---|---|
@@ -513,7 +527,26 @@ ogni set: con un flusso di CC è molto lavoro jQuery. Se si rivela pesante,
 il coalescing di §6.2 va applicato anche ai parametri (ultimo valore per
 parametro, spedito a intervalli).
 
-## 10. Riepilogo dei punti aperti
+## 10. Riepilogo
+
+Implementato nella prima versione: tutto quanto sopra tranne la fase 2
+(export/import dei file di mappatura, learn mode cliccando gli slider della
+UI principale) e sez. 8.
+
+Scelte di dettaglio prese implementando:
+
+- il `<select>` delle porte chiede `requestMIDIAccess` all'apertura della
+  modale (e' un gesto esplicito dell'utente), senza aprire porte;
+- `useMidi` del preset si spunta nella modale MIDI ("this preset uses MIDI")
+  e finisce nel `.s25` solo se vero;
+- le librerie di merge in `sample-custom.txt` dichiarano `useMidi` con una
+  sezione `#<nome>:useMidi` che contiene `true`; quelle di effetto con
+  `"useMidi": true` in `effect-presets.json`;
+- l'avviso della regex (`\bmidi\b` negli script con la checkbox spenta)
+  compare al Try, nella barra di stato dell'editor, senza bloccare;
+- i CC 120..127 (channel mode) non sono mappabili; il learn li ignora.
+
+## 10.1 Punti che erano aperti
 
 Decisi: mappatura fuori dai preset (standard nel codice, file di mappatura
 in fase 2); `useMidi` in preset, effetti e merge; niente occupazione della
@@ -523,11 +556,13 @@ porta quando non serve; modo di default `auto`; checkbox esplicita per
 Verificato con `midi-test.html`: la porta dell'MPK è condivisa fra
 Summer25 e Reaper, e `close()` la rilascia davvero (§2.3, §7.2).
 
-Ancora aperti:
+Decisi il 2026-09-26:
 
-1. Mappatura corrente persistita nel `localStorage` o solo in memoria (§5.6).
-2. Mappatura standard dei knob dell'MPK: p1..p8 o parametri fissi (§5.3).
+1. Mappatura corrente nel `localStorage` (§5.6).
+2. Knob dell'MPK su `merge.p1..p4` / `effect.p1..p4` (§5.3).
 3. Filtro canale globale + canale per riga (§4.2).
-4. `onChange` unico vs scriptlet `onMidi` separato (§6.2).
-5. MIDI → target o posizione del pad (§5.2).
-6. Select e booleani mappabili: quando e come (§5.2).
+4. `onChange` unico, niente `onMidi` per ora (§6.2).
+5. MIDI → target del pad (§5.2).
+
+Ancora aperto: select e booleani mappabili, quando e come (§5.2). Fuori
+dalla prima versione.

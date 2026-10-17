@@ -89,6 +89,32 @@ padModel = (function () {
 		forcePosition();
 	}
 
+	// Target del pad mosso dal MIDI (v. midi-model.js): come un drag col mouse,
+	// sposta il target e lascia che traction e motion facciano il resto - non
+	// la posizione diretta. x o y null = asse non toccato (joystick X e Y sono
+	// due messaggi separati). dragging nel worker resta acceso finche' arrivano
+	// messaggi e si spegne MIDI_DRAG_HOLD ms dopo l'ultimo, cosi' il motion
+	// lineare riprende come quando si lascia il mouse. Il dragging del mouse
+	// (globale condiviso con pad-view.js) non si tocca.
+	const MIDI_DRAG_HOLD = 2000;
+	let midiDragTimer = 0;
+
+	function midiTarget(x, y) {
+		let targetx = x === null ? paramStore.get('targetx') : x;
+		let targety = y === null ? paramStore.get('targety') : y;
+		if (x !== null)
+			paramStore.set('targetx', targetx, { source: 'midi' });
+		if (y !== null)
+			paramStore.set('targety', targety, { source: 'midi' });
+		vocoderWorker.postMessage({ type: 'set-status', data: { targetx, targety, dragging: true } });
+		clearTimeout(midiDragTimer);
+		midiDragTimer = setTimeout(() => {
+			midiDragTimer = 0;
+			if (!dragging)
+				vocoderWorker.postMessage({ type: 'set-status', data: { dragging: false } });
+		}, MIDI_DRAG_HOLD);
+	}
+
 	// Main interaction handler: interprets the current curstatus and decides
 	// what to send to the audio worker (drag target, force-move, etc.).
 	function update(force) {
@@ -232,6 +258,7 @@ padModel = (function () {
 		checkStatusChange,
 		savestatus,
 		setTarget,
+		midiTarget,
 		forcePosition,
 		updateMotionParams,
 		updateEffectsParams,

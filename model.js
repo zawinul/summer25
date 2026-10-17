@@ -7,7 +7,7 @@
 // aggiornare qualcosa a schermo (spinner, nome preset, meter, ...) si chiama
 // in view.
 
-const fftSize = 1024 * 4;
+const fftSize = 1024 * 2;
 const overlap = 4;
 
 let audioContext;
@@ -535,6 +535,10 @@ model = (function () {
 		}
 		mousepad.setTarget(obj.par.targetx, obj.par.targety);
 		mousepad.redraw();
+
+		// il preset dice solo se usa il MIDI, non come (mappatura, porta e canale
+		// sono della macchina - v. midi-model.js). Assente = false
+		midiModel.setNeed('preset', !!obj.useMidi);
 		setTimeout(function () {
 			mousepad.forcePosition();
 		}, 1);
@@ -618,6 +622,9 @@ model = (function () {
 			effect: customEffectEdit.getCurrentDoc(),
 			merge: customEdit.getCurrentDoc()
 		}
+		// solo se vero: i preset che non usano il MIDI restano identici a prima
+		if (midiModel.getPresetUseMidi())
+			d.useMidi = true;
 
 		let txt = fileMagic + '\n' + jsyaml.dump(d) + jsonTerminator;
 		return concatenateBytes(txt, wx, wy);

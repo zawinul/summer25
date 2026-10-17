@@ -235,6 +235,9 @@ view = (function () {
 		await customEdit.init();
 		await customEffectEdit.init();
 
+		midiModel.init();
+		midiView.init();
+
 	}
 
 	// Toggle audio pause/resume then refresh the button label.

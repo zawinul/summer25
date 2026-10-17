@@ -73,13 +73,21 @@ let customEdit = (function () {
 				'}'
 		},
 		params: {},
-		paramNames: {}
+		paramNames: {},
+		useMidi: false
 	};
+
+	// checkbox "MIDI" nell'header dell'editor: gli script leggono la variabile
+	// midi, quindi finche' il merge e' in onda il modulo MIDI deve aprire la
+	// porta (in modo auto) e mandargli lo stato - v. midi-model.js setNeed
+	const EDITOR_FLAGS = [{ name: 'useMidi', label: 'MIDI', title: 'the scripts read the midi variable (MIDI state is sent only when checked)' }];
 
 	let pending = {};									// id richiesta -> resolve
 	let nextId = 1;
 	let runningScripts = null;							// scriptlet confermati in onda (null = merge di default)
 	let runningParams = _defaultParams();				// valori di p1..p8 confermati in onda
+	let runningUseMidi = false;							// useMidi degli scriptlet confermati in onda
+	let midiParamsPending = false;						// p1..p8 mossi dal MIDI, in attesa di flushMidi
 	let mergeParams = _defaultParams();				// valori correnti mandati al worker
 	let modeSelectPresets = { library: [], user: [] };	// libreria dei preset per il <select> "Combine mode"
 
@@ -148,6 +156,7 @@ let customEdit = (function () {
 			activeScript: 'process',
 			document: doc,
 			params: PARAM_SPEC,
+			flags: EDITOR_FLAGS,
 			presets: {
 				library: _libraryPresets,
 				user: _userPresets
@@ -190,6 +199,8 @@ let customEdit = (function () {
 		if (d.type == 'custom-merge-error') {
 			log('errore a runtime nel merge custom, torno al merge di default', d.message);
 			runningScripts = null;
+			runningUseMidi = false;
+			midiModel.setNeed('merge', false);
 			if (codeEditor.isOpen())
 				codeEditor.showError(d, 'Combine');
 		}
@@ -198,9 +209,42 @@ let customEdit = (function () {
 	// manda p1..p8 al worker: li aggiorna in cfg e rilancia subito onChange.
 	// Silenziosa se il worker non c'e' ancora.
 	function _sendParams() {
+		_postParams(null);
+	}
+
+	// midi: lo stato di midi-model.js, o null se non e' cambiato. Viaggia nello
+	// stesso messaggio di p1..p8: un CC mappato su merge.pN fa girare onChange
+	// una volta sola, non una per il parametro e una per lo stato
+	function _postParams(midi) {
 		if (typeof vocoderWorker == 'undefined' || !vocoderWorker)
 			return;
-		vocoderWorker.postMessage({ type: 'custom-merge-params', value: mergeParams });
+		const value = midi ? Object.assign({ midi }, mergeParams) : mergeParams;
+		vocoderWorker.postMessage({ type: 'custom-merge-params', value });
+	}
+
+	// chiamata dal coalescing di midi-model.js: manda lo stato MIDI (se c'e') e i
+	// p1..p8 mossi dal MIDI nel frattempo (se ce ne sono)
+	function flushMidi(midi) {
+		if (!midi && !midiParamsPending)
+			return;
+		midiParamsPending = false;
+		_postParams(midi);
+	}
+
+	// il merge in onda e' cambiato: il modulo MIDI apre o rilascia la porta
+	function _setRunningUseMidi(value) {
+		runningUseMidi = !!value;
+		midiModel.setNeed('merge', runningUseMidi);
+	}
+
+	// avviso (non errore) se gli script nominano midi ma la checkbox e' spenta:
+	// lo stato non arriverebbe. Non si ricava useMidi dal testo: un commento
+	// che nomina "midi" aprirebbe la porta (MIDI.md sez. 7.1)
+	function _midiWarning(doc) {
+		const s = doc.scripts || {};
+		if (doc.useMidi || !/\bmidi\b/.test([s.init, s.onChange, s.process].join('\n')))
+			return undefined;
+		return 'the scripts use midi but MIDI is unchecked: they will see an empty MIDI state';
 	}
 
 	// rispecchia mergeParams su 'merge.p1'..'merge.p8' nel paramStore, con
@@ -211,17 +255,23 @@ let customEdit = (function () {
 			paramStore.set(PARAM_STORE_PREFIX + n, mergeParams[n], { source: PARAM_STORE_SOURCE });
 	}
 
-	// p1..p8 mossi da fuori (console, futuro MIDI/cross-app) via
+	// p1..p8 mossi da fuori (console, MIDI, cross-app) via
 	// paramStore.set('merge.pN', v): stesso effetto di un gesto nella modale -
 	// aggiorna il valore live e lo manda subito al worker.
-	function setParam(name, value) {
+	function setParam(name, value, fromMidi) {
 		if (PARAM_NAMES.indexOf(name) < 0)
 			return;
 		value = Math.min(1, Math.max(0, Number(value)));
 		if (!isFinite(value))
 			return;
 		mergeParams = Object.assign({}, mergeParams, { [name]: value });
-		_sendParams();
+		// dal MIDI l'invio aspetta il coalescing di midi-model.js (v. flushMidi)
+		if (fromMidi) {
+			midiParamsPending = true;
+			midiModel.requestFlush();
+		}
+		else
+			_sendParams();
 		paramStore.set(PARAM_STORE_PREFIX + name, value, { source: PARAM_STORE_SOURCE });
 	}
 
@@ -230,7 +280,7 @@ let customEdit = (function () {
 			return;
 		if (!name.startsWith(PARAM_STORE_PREFIX))
 			return;
-		setParam(name.slice(PARAM_STORE_PREFIX.length), value);
+		setParam(name.slice(PARAM_STORE_PREFIX.length), value, meta.source === 'midi');
 	}
 
 	// manda gli scriptlet al worker e aspetta l'esito della compilazione
@@ -272,6 +322,9 @@ let customEdit = (function () {
 			// al resto del documento, cosi' riapre gia' con le label giuste
 			doc.paramNames = res.paramNames || doc.paramNames;
 			_saveCurrent(doc);
+			// la prova e' in onda: se legge midi, lo stato deve arrivarle gia' ora
+			midiModel.setNeed('merge', !!doc.useMidi);
+			res.warning = _midiWarning(doc);
 		}
 		return res;
 	}
@@ -281,6 +334,7 @@ let customEdit = (function () {
 		runningScripts = _cloneScripts(doc.scripts);
 		runningParams = _mergeParams(doc.params);
 		mergeParams = runningParams;
+		_setRunningUseMidi(doc.useMidi);
 		_publishParams();
 		_saveCurrent(doc);
 		return { ok: true };
@@ -289,6 +343,7 @@ let customEdit = (function () {
 	// Not OK dell'editor (o errore durante la prova): rimette in onda il codice
 	// precedente. _apply rifa' girare setup(), cioe' init e onChange.
 	async function _doRevert() {
+		_setRunningUseMidi(runningUseMidi);
 		if (!runningScripts) {
 			if (typeof vocoderWorker != 'undefined' && vocoderWorker)
 				vocoderWorker.postMessage({ type: 'custom-merge-off' });
@@ -351,7 +406,8 @@ let customEdit = (function () {
 				kind: 'user',
 				scripts: _cloneScripts(doc.scripts),
 				params: _mergeParams(doc.params),
-				paramNames: doc.paramNames || {}
+				paramNames: doc.paramNames || {},
+				useMidi: !!doc.useMidi
 			};
 			localStorage.setItem(STORE_KEY, JSON.stringify(store));
 			_saveCurrent(store[name]);
@@ -359,6 +415,7 @@ let customEdit = (function () {
 			runningScripts = _cloneScripts(doc.scripts);
 			runningParams = _mergeParams(doc.params);
 			mergeParams = runningParams;
+			_setRunningUseMidi(doc.useMidi);
 			_refreshModeSelect(name); // no await: non blocca l'esito del salvataggio
 			return { ok: true };
 		}
@@ -421,7 +478,8 @@ let customEdit = (function () {
 				kind: doc.kind || 'user',
 				scripts: _cloneScripts(doc.scripts),
 				params: _mergeParams(doc.params),
-				paramNames: doc.paramNames || {}
+				paramNames: doc.paramNames || {},
+				useMidi: !!doc.useMidi
 			}));
 		}
 		catch (e) {
@@ -438,7 +496,8 @@ let customEdit = (function () {
 			kind: 'user',
 			scripts: _cloneScripts(store[name].scripts),
 			params: store[name].params || {},
-			paramNames: store[name].paramNames || {}
+			paramNames: store[name].paramNames || {},
+			useMidi: !!store[name].useMidi
 		}));
 	}
 
@@ -447,6 +506,8 @@ let customEdit = (function () {
 			#<nome>:init      #<nome>:onChange      #<nome>:process
 		Ogni sezione e' opzionale, ma ne serve almeno una per preset. Le righe
 		vuote a inizio e fine di ogni scriptlet vengono tolte.
+		Una sezione #<nome>:useMidi con dentro true dichiara che gli script
+		leggono midi (v. MIDI.md sez. 7.1).
 	*/
 	async function _libraryPresets() {
 		let text;
@@ -490,7 +551,8 @@ let customEdit = (function () {
 					init: examples[name].init || '',
 					onChange: examples[name].onChange || '',
 					process: examples[name].process || ''
-				}
+				},
+				useMidi: examples[name].useMidi == 'true'
 			}))
 			.filter(p => p.scripts.init || p.scripts.onChange || p.scripts.process);
 	}
@@ -545,7 +607,8 @@ let customEdit = (function () {
 			kind: preset.kind,
 			scripts: _cloneScripts(preset.scripts),
 			params: preset.params || {},
-			paramNames: preset.paramNames || {}
+			paramNames: preset.paramNames || {},
+			useMidi: !!preset.useMidi
 		};
 		mergeParams = _mergeParams(doc.params);
 		_publishParams();
@@ -554,6 +617,7 @@ let customEdit = (function () {
 			doc.paramNames = res.paramNames || doc.paramNames;
 			runningScripts = _cloneScripts(doc.scripts);
 			runningParams = mergeParams;
+			_setRunningUseMidi(doc.useMidi);
 			_saveCurrent(doc);
 		}
 		else if (codeEditor.isOpen())
@@ -604,6 +668,7 @@ let customEdit = (function () {
 		applyDefault,
 		open,
 		onKey,
+		flushMidi,
 		setParam,
 		getCurrentDoc,
 		restoreDoc,

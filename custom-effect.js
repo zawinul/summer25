@@ -36,6 +36,9 @@
 
 	wleft, wright   pesi equal-power del pan (cos/sin di pan*pi/2), ricalcolati
 	                da _updatePanWeights() ogni volta che pan cambia via setParams
+
+	midi   stato MIDI (note, cc, pitchBend, ...), v. _emptyMidi. Una sua variazione
+	       arriva con custom-effect-params, quindi rilancia onChange
 */
 
 // utilita' offerte agli scriptlet (oltre a mem): copia identica di quelle di
@@ -76,6 +79,26 @@ function rnd(x) {
 // da onChange/process, sempre e comunque (v. _resolveParamNames piu' sotto)
 const PARAM_KEYS = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
 
+// stato MIDI (v. MIDI.md sez. 6 e midi-model.js), visto dagli scriptlet come
+// variabile midi. Arriva dal main thread dentro custom-effect-params; finche'
+// non arriva (MIDI spento, ?nomidi, useMidi dell'effetto non spuntato) e' lo
+// stato vuoto qui sotto. events sono i messaggi arrivati dall'onChange
+// precedente: validi solo dentro onChange, svuotati subito dopo (v.
+// _consumeMidiEvents). Copia identica in custom-merge.js
+function _emptyMidi() {
+	return {
+		enabled: false,
+		notes: new Uint8Array(128),
+		cc: new Uint8Array(128),
+		program: 0,
+		pitchBend: 0,
+		pressure: 0,
+		activeCount: 0,
+		lastNote: -1,
+		events: []
+	};
+}
+
 function _defaultParamNames() {
 	const o = {};
 	for (let k of PARAM_KEYS)
@@ -94,6 +117,7 @@ const cfg = {
 	paramNames: _defaultParamNames(),
 	ux: .5, uy: .5,
 	cx: .5, cy: .5,
+	midi: _emptyMidi(),
 	clamp, lerp,
 	hzToKey, keyToHz,
 	hzToBand, bandToHz,
@@ -212,6 +236,7 @@ function setup(scripts) {
 
 		stage = 'onChange';
 		_changeFunction(cfg, mem);
+		_consumeMidiEvents();
 
 		stage = 'process';
 		const _processFunction = _processFactory(cfg, mem);
@@ -242,6 +267,13 @@ function setup(scripts) {
 /*
 	Aggiorna i parametri e rilancia onChange, che rigenera la chiusura di process.
 */
+// gli eventi MIDI li vede un onChange solo: quello successivo (magari per un
+// cursore mosso) non deve rivederli, e process non li deve ripetere a ogni campione
+function _consumeMidiEvents() {
+	if (cfg.midi.events.length)
+		cfg.midi.events = [];
+}
+
 function setParams(value) {
 	Object.assign(cfg, value);
 	_updatePanWeights();
@@ -250,6 +282,7 @@ function setParams(value) {
 
 	try {
 		changeFunction(cfg, mem);
+		_consumeMidiEvents();
 		processFunction = processFactory(cfg, mem);
 		return { ok: true };
 	}

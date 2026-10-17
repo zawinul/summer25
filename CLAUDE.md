@@ -40,6 +40,8 @@ Worker message dispatch is a flat chain of `if (type == …)` around `vocoder.js
 
 **`AUDIO.md` is the starting point for anything audio**: where glitches actually come from (the device's output buffer, not the DSP), how a frame travels worklet → main → worker → main → worklet, the frame queue and the two audible signatures of starvation (clicks if intermittent, a frozen spectrum if constant), every row of the `?debug` panel and what a healthy value looks like, the two panel bypasses to run *before* forming a hypothesis, `test-tone.html`, and the full list of URL parameters.
 
+**`MIDI.md` is the starting point for MIDI input** (`midi-model.js` port/state/mapping, `midi-view.js` button + modal). MIDI exists only on the main thread; the state reaches the custom scripts as `midi` inside `custom-effect-params` / `custom-merge-params`, and only for scripts whose document has `useMidi`. Mapping, mode, port and channel live in `localStorage` (`summer25-midi`), never in presets — a preset only carries `useMidi`.
+
 ## UI parameters use the `par` attribute
 
 Controls are bound by a custom `par="name"` HTML attribute, not by id. Read them with `$parval(name)` and select them with `$par(name)` (`view.js:11`). `$parval` coerces to Number unless the element carries an `isString` or `isBoolean` attribute.

@@ -955,6 +955,7 @@ mousepad = (function () {
 		forcePosition: () => padModel.forcePosition(),
 		setFullscreen,
 		setTarget: (x, y) => padModel.setTarget(x, y),
+		midiTarget: (x, y) => padModel.midiTarget(x, y),
 		debugStatus,
 	}
 })();

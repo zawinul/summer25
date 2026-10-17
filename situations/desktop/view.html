@@ -13,6 +13,10 @@
 
 			<div class="controls">
 				<button id="btn-pause" class="play"><kbd>P</kbd> <span id="btn-pause-text">play</span></button>
+				<!-- controllo MIDI (v. midi-view.js): colore = stato della porta, LED
+				     = attivita', click = modale. Nascosto con ?nomidi e su mobile -->
+				<button id="midi-button" class="midi-button midi-off" title="MIDI"><span class="midi-led"></span>MIDI</button>
+				<div class="midi-warning hidden">this preset uses MIDI <button class="midi-enable">enable</button></div>
 			</div>
 
 			<div class="control-group">

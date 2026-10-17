@@ -29,6 +29,8 @@
 			mousex/mousey, t, count
 			rnd(x)       casuale in [0,1): senza argomento Math.random(), con
 			             argomento pseudo-casuale deterministico (stesso x, stesso valore)
+			midi         stato MIDI (note, cc, pitchBend, ...), v. _emptyMidi.
+			             Una sua variazione rilancia onChange
 			contour      inviluppo delle ampiezze di uno spettro (v. sotto)
 			contourDisplay  { x, y, m }, di default null: process puo' assegnare a
 			             ciascun campo una funzione di contour (v. sopra) per farla
@@ -144,6 +146,32 @@ let customMerge = (function () {
 	// da onChange/process, sempre e comunque (v. _resolveParamNames piu' sotto)
 	const PARAM_KEYS = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
 
+	// stato MIDI (v. MIDI.md sez. 6 e midi-model.js), visto dagli scriptlet come
+	// variabile midi. Arriva dal main thread dentro custom-merge-params; finche'
+	// non arriva e' lo stato vuoto qui sotto. events sono i messaggi arrivati
+	// dall'onChange precedente: validi solo dentro onChange, svuotati subito dopo
+	// (v. _consumeMidiEvents). Copia identica in custom-effect.js
+	function _emptyMidi() {
+		return {
+			enabled: false,
+			notes: new Uint8Array(128),
+			cc: new Uint8Array(128),
+			program: 0,
+			pitchBend: 0,
+			pressure: 0,
+			activeCount: 0,
+			lastNote: -1,
+			events: []
+		};
+	}
+
+	// gli eventi MIDI li vede un onChange solo: quello successivo (per il mix o
+	// un cursore) non deve rivederli, e process non li deve ripetere a ogni frame
+	function _consumeMidiEvents() {
+		if (cfg.midi.events.length)
+			cfg.midi.events = [];
+	}
+
 	function _defaultParamNames() {
 		const o = {};
 		for (let k of PARAM_KEYS)
@@ -167,6 +195,7 @@ let customMerge = (function () {
 		paramNames: _defaultParamNames(),
 		mousex: .5,
 		mousey: .5,
+		midi: _emptyMidi(),
 		sx: [],
 		sy: [],
 		sm: [],
@@ -298,6 +327,7 @@ let customMerge = (function () {
 
 			stage = 'onChange';
 			_change(cfg, mem);
+			_consumeMidiEvents();
 
 			stage = 'process';
 			// collaudo: basta che giri senza eccezioni. Non emettere nulla e'
@@ -339,6 +369,7 @@ let customMerge = (function () {
 
 		try {
 			changeFunction(cfg, mem);
+			_consumeMidiEvents();
 			return { ok: true };
 		}
 		catch (e) {
@@ -375,6 +406,7 @@ let customMerge = (function () {
 		if (ready && merge !== lastMix) {
 			lastMix = merge;
 			changeFunction(cfg, mem);
+			_consumeMidiEvents();
 		}
 
 		// di default null a ogni frame: chi non la riassegna in process non

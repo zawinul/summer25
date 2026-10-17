@@ -22,6 +22,8 @@
 		'model.js',
 		'view.js',
 		'param-store.js',
+		'midi-model.js',
+		'midi-view.js',
 		'custom-merge-edit.js',
 		'code-editor.js',
 		'custom-effect-edit.js',
@@ -157,6 +159,15 @@
 			document.body.classList.add('no-record');
 		if (params.has('norecord'))
 			log('diagnostica: recorder escluso (?norecord)');
+
+		// ?nomidi esclude il MIDI per la sessione (v. MIDI.md, sez. 7.4): niente
+		// requestMIDIAccess, quindi niente prompt di permesso ne' porta occupata,
+		// e il modo salvato nei dati locali resta com'era. Implicito su mobile
+		window.APP_NO_MIDI = params.has('nomidi') || name == 'mobile';
+		if (window.APP_NO_MIDI)
+			document.body.classList.add('no-midi');
+		if (params.has('nomidi'))
+			log('diagnostica: MIDI escluso (?nomidi)');
 
 		let html = await fetch(situation.html).then(r => r.text());
 		document.body.insertAdjacentHTML('beforeend', html);

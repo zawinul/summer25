@@ -1065,6 +1065,16 @@ body#the-body.fullscreen .no-fullscreen {
 		}
 	}
 
+	// checkbox dell'header (opts.flags di code-editor.js), es. MIDI
+	.ce-flag {
+		flex: 0 0 auto;
+		display: flex;
+		align-items: center;
+		gap: 3px;
+		font-size: 12px;
+		cursor: pointer;
+	}
+
 	// copia gemella di play/pause e volume (v. view.js buildTransportMirror)
 	.transport-mirror {
 		flex: 0 0 auto;
@@ -1414,6 +1424,12 @@ body#the-body.fullscreen .no-fullscreen {
 		&.error {
 			color: #c62828;
 		}
+
+		// esito ok con avviso (es. script che usano midi con la checkbox spenta)
+		&.warn {
+			color: #e65100;
+			white-space: normal;
+		}
 	}
 
 	// conferma del Try: prendono il posto di Save / Save as / Close
@@ -1429,5 +1445,147 @@ body#the-body.fullscreen .no-fullscreen {
 		color: #c62828;
 		border: 1px solid #e0a9a1;
 		font-weight: bold;
+	}
+}
+// controllo MIDI (v. midi-view.js): bottone accanto a play, colore = stato
+// della porta, LED di attivita'. Nascosto con ?nomidi e su mobile
+.midi-button {
+	vertical-align: middle;
+	margin: 5px;
+	padding: 6px 10px;
+	border: 1px solid #aaa;
+	border-radius: 5px;
+	background-color: #f0f0f0;
+	color: #888;
+	font-size: 13px;
+	cursor: pointer;
+
+	.midi-led {
+		display: inline-block;
+		width: 8px;
+		height: 8px;
+		margin-right: 6px;
+		border-radius: 50%;
+		vertical-align: middle;
+		background-color: #bbb;
+
+		&.blink {
+			background-color: #ffeb3b;
+			box-shadow: 0 0 4px #fbc02d;
+		}
+	}
+
+	&.midi-idle {
+		color: #333;
+	}
+
+	&.midi-open {
+		color: #2e7d32;
+		border-color: #2e7d32;
+
+		.midi-led {
+			background-color: #2e7d32;
+		}
+	}
+
+	&.midi-missing {
+		color: #c62828;
+		border-color: #c62828;
+	}
+
+	.no-midi & {
+		display: none;
+	}
+}
+
+// modo off con un preset che usa il MIDI: avviso non bloccante
+.midi-warning {
+	font-size: 12px;
+	color: #e65100;
+
+	.no-midi & {
+		display: none;
+	}
+}
+
+.midi-modal {
+	width: 760px;
+	max-width: 90vw;
+	text-align: left;
+	font-size: 13px;
+
+	.mm-grid {
+		display: grid;
+		grid-template-columns: 90px 1fr;
+		gap: 6px 10px;
+		align-items: center;
+	}
+
+	.mm-status {
+		margin-left: 8px;
+		color: #666;
+
+		&.mm-open {
+			color: #2e7d32;
+		}
+
+		&.mm-missing {
+			color: #c62828;
+		}
+	}
+
+	.mm-section {
+		margin: 14px 0 4px;
+		font-weight: bold;
+	}
+
+	.mm-map-wrap {
+		max-height: 40vh;
+		overflow-y: auto;
+		border: 1px solid #ddd;
+	}
+
+	.mm-map {
+		width: 100%;
+		border-collapse: collapse;
+
+		th,
+		td {
+			padding: 2px 4px;
+			border-bottom: 1px solid #eee;
+		}
+
+		th {
+			position: sticky;
+			top: 0;
+			background-color: #f5f5f5;
+			font-weight: normal;
+			color: #666;
+			text-align: left;
+		}
+
+		input[type=number] {
+			width: 60px;
+		}
+
+		tr.mm-learning {
+			background-color: #fff3cd;
+		}
+	}
+
+	.mm-buttons {
+		display: flex;
+		gap: 6px;
+		margin-top: 6px;
+	}
+
+	.mm-monitor {
+		height: 10.5em;
+		margin: 0;
+		padding: 4px 6px;
+		overflow: hidden;
+		background-color: #222;
+		color: #b9f6ca;
+		font-size: 12px;
 	}
 }

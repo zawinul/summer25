@@ -54,6 +54,30 @@ con le sue posizioni.</p>
 Per leggibilita' conviene far iniziare lo scriptlet con una riga come
 <code>const res = p1;</code>.</p>
 
+<h2>MIDI</h2>
+<p>Se gli script leggono il MIDI, spunta la casella <b>MIDI</b> accanto al commento:
+viene salvata con il merge e dice all'app di aprire la porta MIDI (in modo
+<i>auto</i>) finche' il merge e' in onda. Senza la casella la variabile
+<code>midi</code> resta vuota; se lo script la nomina, Try lo segnala.</p>
+<table>
+	<tbody>
+		<tr><td><code>midi.enabled</code></td><td>la porta e' aperta</td></tr>
+		<tr><td><code>midi.notes[n]</code></td><td>velocity (0..127) della nota <code>n</code> tenuta, 0 = spenta</td></tr>
+		<tr><td><code>midi.cc[n]</code></td><td>ultimo valore (0..127) del control change <code>n</code>, mappato o no</td></tr>
+		<tr><td><code>midi.lastNote</code>, <code>midi.activeCount</code></td><td>ultima nota premuta (-1 all'inizio) e quante note sono tenute - es. <code>keyToHz(midi.lastNote)</code></td></tr>
+		<tr><td><code>midi.pitchBend</code>, <code>midi.pressure</code></td><td>da -1 a 1 e da 0 a 1</td></tr>
+		<tr><td><code>midi.program</code></td><td>ultimo program change</td></tr>
+		<tr><td><code>midi.events</code></td><td>solo in <b>onChange</b>: i messaggi arrivati dal giro precedente,
+			<code>{ type, number, value, channel }</code> con <code>type</code> fra
+			<code>noteon</code>, <code>noteoff</code>, <code>cc</code>, <code>program</code>,
+			<code>pitchbend</code>, <code>pressure</code>. Servono a non perdere le note brevi,
+			che fra due giri possono accendersi e spegnersi senza lasciare traccia in <code>notes</code></td></tr>
+	</tbody>
+</table>
+<p>Ogni variazione MIDI rilancia <b>onChange</b> (al piu' una volta ogni pochi ms: i
+messaggi ravvicinati arrivano insieme in <code>events</code>). Attenzione alla latenza: <b>process</b> vede lo stato nuovo subito, ma il frame che produce si sente solo quando esce dalla coda dei frame, decine di ms dopo - adatto a cambi timbrici, non a trigger ritmici.
+<code>midi</code> e' una copia: modificarla non cambia niente fuori dallo script.</p>
+
 <h2>Attenzione</h2>
 <p><b>process</b> gira una volta per frame di analisi: tienilo snello, e sposta in
 <b>onChange</b> ogni calcolo che dipende solo dai parametri. Se lo script solleva un

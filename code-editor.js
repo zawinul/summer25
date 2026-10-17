@@ -31,6 +31,9 @@
 				// … il documento porta i valori in doc.params { p1: .5, … }; l'azione
 				// paramChange(doc) scatta a ogni movimento, senza uscire dal Try in prova
 			],
+			flags: [                            // opzionale: checkbox nell'header, una per campo
+				{ name: 'useMidi', label: 'MIDI', title: '…' },   // booleano del documento: doc.useMidi
+			],
 			headerExtra: () => $('<div>…</div>'),
 			                                    // opzionale: elemento (o funzione che lo ritorna,
 			                                    // chiamata a ogni apertura) messo in coda all'header;
@@ -55,6 +58,9 @@
 				close:  async (doc, info) => info.dirty ? { ok: false, message: 'salva prima di uscire' } : { ok: true }
 			}
 		}).then(doc => console.log('editor chiuso', doc));
+
+	Un'azione puo' ritornare { ok: true, warning: '…' }: il testo resta nella barra
+	di stato al posto del lampo "OK", senza aprire il pannello degli errori.
 
 	openEditor() ritorna una promise che si risolve alla chiusura, con il documento
 	finale se e' stato salvato almeno una volta, altrimenti con null.
@@ -195,6 +201,7 @@ let codeEditor = (function () {
 		const doc = o.document || {};
 		const scripts = doc.scripts || {};
 		const params = _normalizeParams(o.params);
+		const flags = _normalizeFlags(o.flags);
 		return {
 			title: o.title || 'Code editor',
 			document: {
@@ -207,9 +214,11 @@ let codeEditor = (function () {
 					process: scripts.process || ''
 				},
 				params: _docParams(doc.params, params),
-				paramNames: _docParamNames(doc.paramNames, params)
+				paramNames: _docParamNames(doc.paramNames, params),
+				..._docFlags(doc, flags)
 			},
 			params: params,
+			flags: flags,
 			presets: o.presets || null,
 			help: o.help || null,
 			headerExtra: o.headerExtra || null,
@@ -244,6 +253,11 @@ let codeEditor = (function () {
 		$('<span class="ce-dirty ce-hidden">*</span>').appendTo(header);
 		$('<span class="ce-kind"></span>').appendTo(header);
 		$('<input class="ce-desc" spellcheck="false" placeholder="comment">').appendTo(header);
+		for (let f of opts.flags) {
+			const label = $('<label class="ce-flag"></label>').attr('title', f.title).appendTo(header);
+			$('<input type="checkbox">').attr('data-flag', f.name).appendTo(label);
+			$('<span></span>').text(f.label).appendTo(label);
+		}
 		if (opts.headerExtra) {
 			const extra = typeof opts.headerExtra == 'function' ? opts.headerExtra() : opts.headerExtra;
 			if (extra)
@@ -316,6 +330,7 @@ let codeEditor = (function () {
 		$('.ce-saveas', $overlay).on('click', _doSaveAs);
 		$('.ce-close', $overlay).on('click', _requestClose);
 		$('.ce-name, .ce-desc', $overlay).on('input', _updateDirty);
+		$('.ce-flag input', $overlay).on('change', _updateDirty);
 		$('.ce-preset-select', $overlay).on('change', _onPresetSelect);
 
 		// la modale trattiene i tasti: le scorciatoie dell'app non devono scattare
@@ -510,7 +525,8 @@ let codeEditor = (function () {
 				process: doc.scripts.process
 			},
 			params: Object.assign({}, doc.params),
-			paramNames: Object.assign({}, doc.paramNames)
+			paramNames: Object.assign({}, doc.paramNames),
+			..._docFlags(doc, opts.flags)
 		};
 	}
 
@@ -524,7 +540,8 @@ let codeEditor = (function () {
 			kind: docKind,
 			scripts: scripts,
 			params: _currentParams(),
-			paramNames: _currentParamLabels()
+			paramNames: _currentParamLabels(),
+			..._currentFlags()
 		};
 	}
 
@@ -538,12 +555,47 @@ let codeEditor = (function () {
 		}
 		_setParamValues(doc.params);
 		_setParamLabels(doc.paramNames);
+		_setFlags(doc);
 		_clearMarkers();
 		_updateHints();
 	}
 
 	function _normalizeKind(kind, fallback) {
 		return KINDS.indexOf(kind) >= 0 ? kind : fallback;
+	}
+
+	// --- checkbox dell'header (opts.flags) -----------------------------------
+
+	/*
+		opts.flags: array di { name, label, title }. Ogni flag e' un campo
+		booleano del documento (doc[name]): lo si legge e scrive come name,
+		description & co., e rientra nel confronto per l'asterisco "modificato".
+	*/
+	function _normalizeFlags(list) {
+		if (!Array.isArray(list))
+			return [];
+		return list
+			.filter(f => f && f.name)
+			.map(f => ({ name: String(f.name), label: String(f.label || f.name), title: String(f.title || '') }));
+	}
+
+	function _docFlags(doc, flags) {
+		const o = {};
+		for (let f of flags || [])
+			o[f.name] = !!(doc && doc[f.name]);
+		return o;
+	}
+
+	function _currentFlags() {
+		const o = {};
+		for (let f of opts.flags)
+			o[f.name] = $(`.ce-flag input[data-flag="${f.name}"]`, $overlay).prop('checked');
+		return o;
+	}
+
+	function _setFlags(doc) {
+		for (let f of opts.flags)
+			$(`.ce-flag input[data-flag="${f.name}"]`, $overlay).prop('checked', !!(doc && doc[f.name]));
 	}
 
 	// --- banca di cursori numerici opzionale --------------------------------
@@ -787,7 +839,8 @@ let codeEditor = (function () {
 				description: p.description || '',
 				kind: _normalizeKind(p.kind, kind),
 				scripts: p.scripts,
-				params: p.params || null
+				params: p.params || null,
+				..._docFlags(p, opts.flags)
 			}));
 	}
 
@@ -895,7 +948,8 @@ let codeEditor = (function () {
 				process: scripts.process || ''
 			},
 			params: preset.params || {},
-			paramNames: preset.paramNames || {}
+			paramNames: preset.paramNames || {},
+			..._docFlags(preset, opts.flags)
 		});
 		$('.ce-preset-desc', $overlay).text(preset.description || '');
 		_hideOutput();
@@ -1134,7 +1188,9 @@ let codeEditor = (function () {
 			return res;
 
 		if (res.ok) {
-			if (!quiet)
+			if (res.warning)
+				_setStatus(`${what} OK - ${res.warning}`, 'warn');
+			else if (!quiet)
 				_flashStatus(`${what} OK`);
 		}
 		else
@@ -1155,7 +1211,7 @@ let codeEditor = (function () {
 		if (typeof res == 'object') {
 			const message = res.message || res.error || '';
 			if (res.ok === true)
-				return { ok: true, paramNames: res.paramNames };
+				return { ok: true, paramNames: res.paramNames, warning: res.warning ? String(res.warning) : undefined };
 			if (res.ok === false || message) {
 				return {
 					ok: false,

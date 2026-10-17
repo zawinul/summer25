@@ -54,13 +54,21 @@ let customEffectEdit = (function () {
 			process: 'left = sample * wleft;\nright = sample * wright;'
 		},
 		params: {},
-		paramNames: {}
+		paramNames: {},
+		useMidi: false
 	};
+
+	// checkbox "MIDI" nell'header dell'editor: gli script leggono la variabile
+	// midi, quindi finche' l'effetto e' in onda il modulo MIDI deve aprire la
+	// porta (in modo auto) e mandargli lo stato - v. midi-model.js setNeed
+	const EDITOR_FLAGS = [{ name: 'useMidi', label: 'MIDI', title: 'the scripts read the midi variable (MIDI state is sent only when checked)' }];
 
 	let pending = {};									// id richiesta -> resolve
 	let nextId = 1;
 	let runningScripts = null;							// scriptlet confermati in onda (null = effetto di default)
 	let runningParams = _defaultParams();				// valori dei cursori confermati in onda
+	let runningUseMidi = false;							// useMidi degli scriptlet confermati in onda
+	let midiParamsPending = false;						// p1..p8 mossi dal MIDI, in attesa di flushMidi
 	let effectParams = _defaultParams();					// valori correnti mandati al worklet
 	let lastUx = null;									// ultime ux/uy spinte al worklet
 	let lastUy = null;
@@ -132,6 +140,7 @@ let customEffectEdit = (function () {
 			activeScript: 'process',
 			document: doc,
 			params: PARAM_SPEC,
+			flags: EDITOR_FLAGS,
 			presets: {
 				libraryUrl: LIBRARY_URL,
 				user: _userPresets
@@ -169,6 +178,8 @@ let customEffectEdit = (function () {
 		if (d.type == 'custom-effect-error') {
 			log('errore a runtime nell\'effetto custom, torno all\'effetto di default', d.message);
 			runningScripts = null;
+			runningUseMidi = false;
+			midiModel.setNeed('effect', false);
 			if (codeEditor.isOpen())
 				codeEditor.showError(d, 'Effect');
 		}
@@ -202,16 +213,49 @@ let customEffectEdit = (function () {
 	// chiamata a ogni movimento dei controlli che gli scriptlet possono leggere:
 	// il pan dell'app, gli 8 parametri utente (effectParams) e la posizione
 	// utente ux/uy (targetx/targety). Tutto questo fa girare onChange nel worklet.
+	// Niente argomenti: e' anche un handler jQuery (v. init)
 	function sendParams() {
+		_postParams(null);
+	}
+
+	// midi: lo stato di midi-model.js, o null se non e' cambiato. Viaggia nello
+	// stesso messaggio dei parametri: un CC mappato su effect.pN fa girare
+	// onChange una volta sola, non una per il parametro e una per lo stato
+	function _postParams(midi) {
 		if (!vocoderOscillatorNode)
 			return;
-		vocoderOscillatorNode.port.postMessage({
-			type: 'custom-effect-params',
-			value: Object.assign(
-				{ pan: $parval('pan'), ux: $parval('targetx'), uy: $parval('targety') },
-				effectParams
-			)
-		});
+		const value = Object.assign(
+			{ pan: $parval('pan'), ux: $parval('targetx'), uy: $parval('targety') },
+			effectParams
+		);
+		if (midi)
+			value.midi = midi;
+		vocoderOscillatorNode.port.postMessage({ type: 'custom-effect-params', value });
+	}
+
+	// chiamata dal coalescing di midi-model.js: manda lo stato MIDI (se c'e') e i
+	// p1..p8 mossi dal MIDI nel frattempo (se ce ne sono)
+	function flushMidi(midi) {
+		if (!midi && !midiParamsPending)
+			return;
+		midiParamsPending = false;
+		_postParams(midi);
+	}
+
+	// l'effetto in onda e' cambiato: il modulo MIDI apre o rilascia la porta
+	function _setRunningUseMidi(value) {
+		runningUseMidi = !!value;
+		midiModel.setNeed('effect', runningUseMidi);
+	}
+
+	// avviso (non errore) se gli script nominano midi ma la checkbox e' spenta:
+	// lo stato non arriverebbe. Non si ricava useMidi dal testo: un commento
+	// che nomina "midi" aprirebbe la porta (MIDI.md sez. 7.1)
+	function _midiWarning(doc) {
+		const s = doc.scripts || {};
+		if (doc.useMidi || !/\bmidi\b/.test([s.init, s.onChange, s.process].join('\n')))
+			return undefined;
+		return 'the scripts use midi but MIDI is unchecked: they will see an empty MIDI state';
 	}
 
 	// rispecchia effectParams su 'effect.p1'..'effect.p8' nel paramStore, con
@@ -222,17 +266,23 @@ let customEffectEdit = (function () {
 			paramStore.set(PARAM_STORE_PREFIX + n, effectParams[n], { source: PARAM_STORE_SOURCE });
 	}
 
-	// p1..p8 mossi da fuori (console, futuro MIDI/cross-app) via
+	// p1..p8 mossi da fuori (console, MIDI, cross-app) via
 	// paramStore.set('effect.pN', v): stesso effetto di un gesto nella modale -
 	// aggiorna il valore live e lo manda subito al worklet.
-	function setParam(name, value) {
+	function setParam(name, value, fromMidi) {
 		if (PARAM_NAMES.indexOf(name) < 0)
 			return;
 		value = Math.min(1, Math.max(0, Number(value)));
 		if (!isFinite(value))
 			return;
 		effectParams = Object.assign({}, effectParams, { [name]: value });
-		sendParams();
+		// dal MIDI l'invio aspetta il coalescing di midi-model.js (v. flushMidi)
+		if (fromMidi) {
+			midiParamsPending = true;
+			midiModel.requestFlush();
+		}
+		else
+			sendParams();
 		paramStore.set(PARAM_STORE_PREFIX + name, value, { source: PARAM_STORE_SOURCE });
 	}
 
@@ -241,7 +291,7 @@ let customEffectEdit = (function () {
 			return;
 		if (!name.startsWith(PARAM_STORE_PREFIX))
 			return;
-		setParam(name.slice(PARAM_STORE_PREFIX.length), value);
+		setParam(name.slice(PARAM_STORE_PREFIX.length), value, meta.source === 'midi');
 	}
 
 	// chiamata a ogni frame dal loop del worker (main.js). Spinge verso il worklet
@@ -296,6 +346,9 @@ let customEffectEdit = (function () {
 			// al resto del documento, cosi' riapre gia' con le label giuste
 			doc.paramNames = res.paramNames || doc.paramNames;
 			_saveCurrent(doc);
+			// la prova e' in onda: se legge midi, lo stato deve arrivarle gia' ora
+			midiModel.setNeed('effect', !!doc.useMidi);
+			res.warning = _midiWarning(doc);
 		}
 		return res;
 	}
@@ -305,6 +358,7 @@ let customEffectEdit = (function () {
 		runningScripts = _cloneScripts(doc.scripts);
 		runningParams = _mergeParams(doc.params);
 		effectParams = _mergeParams(doc.params);
+		_setRunningUseMidi(doc.useMidi);
 		_publishParams();
 		_saveCurrent(doc);
 		return { ok: true };
@@ -313,6 +367,7 @@ let customEffectEdit = (function () {
 	// Not OK dell'editor (o errore durante la prova): rimette in onda il codice
 	// precedente. _apply rifa' girare setup(), cioe' init e onChange.
 	async function _doRevert() {
+		_setRunningUseMidi(runningUseMidi);
 		if (!runningScripts) {
 			if (vocoderOscillatorNode)
 				vocoderOscillatorNode.port.postMessage({ type: 'custom-effect-off' });
@@ -368,7 +423,8 @@ let customEffectEdit = (function () {
 				kind: 'user',
 				scripts: doc.scripts,
 				params: _mergeParams(doc.params),
-				paramNames: doc.paramNames || {}
+				paramNames: doc.paramNames || {},
+				useMidi: !!doc.useMidi
 			};
 			localStorage.setItem(STORE_KEY, JSON.stringify(store));
 			_saveCurrent(store[name]);
@@ -376,6 +432,7 @@ let customEffectEdit = (function () {
 			runningScripts = _cloneScripts(doc.scripts);
 			runningParams = _mergeParams(doc.params);
 			effectParams = _mergeParams(doc.params);
+			_setRunningUseMidi(doc.useMidi);
 			_refreshModeSelect(name); // no await: non blocca l'esito del salvataggio
 			return { ok: true };
 		}
@@ -436,7 +493,8 @@ let customEffectEdit = (function () {
 				kind: doc.kind || 'user',
 				scripts: doc.scripts,
 				params: _mergeParams(doc.params),
-				paramNames: doc.paramNames || {}
+				paramNames: doc.paramNames || {},
+				useMidi: !!doc.useMidi
 			}));
 		}
 		catch (e) {
@@ -453,7 +511,8 @@ let customEffectEdit = (function () {
 			kind: 'user',
 			scripts: store[name].scripts,
 			params: store[name].params || {},
-			paramNames: store[name].paramNames || {}
+			paramNames: store[name].paramNames || {},
+			useMidi: !!store[name].useMidi
 		}));
 	}
 
@@ -469,7 +528,8 @@ let customEffectEdit = (function () {
 				name: p.name,
 				description: p.description || '',
 				kind: 'library',
-				scripts: _cloneScripts(p.scripts)
+				scripts: _cloneScripts(p.scripts),
+				useMidi: !!p.useMidi
 			}));
 		}
 		catch (e) {
@@ -527,7 +587,8 @@ let customEffectEdit = (function () {
 			kind: preset.kind,
 			scripts: _cloneScripts(preset.scripts),
 			params: preset.params || {},
-			paramNames: preset.paramNames || {}
+			paramNames: preset.paramNames || {},
+			useMidi: !!preset.useMidi
 		};
 		effectParams = _mergeParams(doc.params);
 		_publishParams();
@@ -536,6 +597,7 @@ let customEffectEdit = (function () {
 			doc.paramNames = res.paramNames || doc.paramNames;
 			runningScripts = _cloneScripts(doc.scripts);
 			runningParams = effectParams;
+			_setRunningUseMidi(doc.useMidi);
 			_saveCurrent(doc);
 		}
 		else if (codeEditor.isOpen())
@@ -587,6 +649,7 @@ let customEffectEdit = (function () {
 		open,
 		sendParams,
 		sendMotion,
+		flushMidi,
 		setParam,
 		getCurrentDoc,
 		restoreDoc,
