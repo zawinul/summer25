@@ -63,7 +63,7 @@ view = (function () {
 
 	let loadPresetDiv, loadXWaveDiv, loadYWaveDiv;
 
-	const blue = '#007bff', darkGray = '#606060';
+	const blue = '#007bff', contourColor = '#e8590c';
 
 	async function init() {
 
@@ -76,6 +76,7 @@ view = (function () {
 		await model.initAudio();
 		// il recorder esiste solo dopo initAudio()
 		syncCanvasBuffers();
+		setMeterSampleRate(audioContext.sampleRate);
 		// un merge e un effetto custom sono sempre in onda: riprendono l'ultimo
 		// scelto, o il preset neutro di libreria se non c'era nessuna scelta
 		// precedente (v. custom-merge-edit.js/custom-effect-edit.js applyDefault).
@@ -94,6 +95,7 @@ view = (function () {
 
 	async function initUI() {
 		$('#btn-pause').on('click', togglePauseUI);
+		initMeterZoom();
 		$par('amp').on('input', function () {
 			const value = parseFloat($(this).val());
 			model.setAmp(value);
@@ -410,102 +412,190 @@ view = (function () {
 		})
 	}
 
-	//let drawMeterMax = 0;
-	let drawMeterXMax = 0;
-	let drawMeterYMax = 0;
-	let drawMeterCMax = 0;
-	const MAX_DECAY = 1 - .01;
+	// Zoom dei meter: due slider sotto i tre grafici (.meter-zoom), comuni a
+	// tutti e tre cosi' X, Y e merged restano confrontabili a colpo d'occhio.
+	// - X: frequenza massima, come numero di nota (semitoni, 69 = la 440 Hz).
+	//   L'asse e' in semitoni e la mappatura la fa il worker, quindi va passata
+	//   nella graph-data-request (getMeterMaxFreq(), v. model.js)
+	// - Y: guadagno di disegno in dB su una dinamica fissa (METER_RANGE_DB):
+	//   alzarlo porta in vista i suoni deboli. Il worker non ne sa niente
+	// Preferenza del singolo browser, non del preset: sta in localStorage.
+	const METER_ZOOM_KEY = 'summer25-meter-zoom';
+	// 0 dB: magnitudine di una sinusoide a piena scala nella FFT di analisi
+	// (finestra di Hamming non normalizzata, media 0.54 -> 0.54 * N/2)
+	const METER_REF = fftSize * .27;
+	let meterMaxNote = 137;
+	const METER_RANGE_DB = 60;
+	let meterGainDb = 24;
+	let lastMeterData = null;
+	// estremo sinistro dell'asse X, copia di GRAPH_MIN_FREQ in vocoder.js:
+	// serve solo alla griglia
+	const meterMinFreq = 55;
+
+	const noteToFreq = n => 440 * Math.pow(2, (n - 69) / 12);
+	const freqToNote = f => 69 + 12 * Math.log2(f / 440);
+
+	function initMeterZoom() {
+		try {
+			let saved = JSON.parse(localStorage.getItem(METER_ZOOM_KEY));
+			if (saved) {
+				if (isFinite(saved.maxNote))
+					meterMaxNote = saved.maxNote;
+				if (isFinite(saved.gainDb))
+					meterGainDb = saved.gainDb;
+			}
+		} catch (e) { }
+		$('.meter-zoom .mz-freq').val(meterMaxNote).on('input', function () {
+			meterMaxNote = Number($(this).val());
+			onMeterZoomChange();
+		});
+		$('.meter-zoom .mz-db').val(meterGainDb).on('input', function () {
+			meterGainDb = Number($(this).val());
+			onMeterZoomChange();
+			// a motore fermo non arrivano frame: lo zoom Y si puo' ridisegnare
+			// subito sui dati che ci sono
+			if (lastMeterData)
+				drawMeters(lastMeterData);
+		});
+		showMeterZoom();
+	}
+
+	// il fondo scala dello slider X e' la Nyquist, nota solo con l'AudioContext
+	function setMeterSampleRate(sampleRate) {
+		let $f = $('.meter-zoom .mz-freq');
+		let max = Math.floor(freqToNote(sampleRate / 2));
+		let wasMax = meterMaxNote >= Number($f.attr('max'));
+		$f.attr('max', max);
+		if (wasMax || meterMaxNote > max)
+			meterMaxNote = max;
+		$f.val(meterMaxNote);
+		showMeterZoom();
+	}
+
+	function onMeterZoomChange() {
+		showMeterZoom();
+		try {
+			localStorage.setItem(METER_ZOOM_KEY, JSON.stringify({ maxNote: meterMaxNote, gainDb: meterGainDb }));
+		} catch (e) { }
+	}
+
+	function showMeterZoom() {
+		let f = noteToFreq(meterMaxNote);
+		$('.meter-zoom .mz-freq-value').text(f >= 1000 ? (f / 1000).toFixed(1) + 'k' : Math.round(f));
+		$('.meter-zoom .mz-db-value').text('+' + meterGainDb + 'dB');
+	}
 
 	function getMeterSize() {
 		return Math.round($('.meter .cx').width());
 	}
 
-	function drawMeters(data) {
-		let x = data.x.reduce((max, x) => Math.max(max, x), 0);
-		let y = data.y.reduce((max, y) => Math.max(max, y), 0);
-		let c = data.m.reduce((max, m) => Math.max(max, m), 0);
-		drawMeterXMax = Math.max(x, drawMeterXMax * MAX_DECAY, .0001);
-		drawMeterYMax = Math.max(y, drawMeterYMax * MAX_DECAY, .0001);
-		drawMeterCMax = Math.max(c, drawMeterCMax * MAX_DECAY, .0001);
-
-		// data.cx/cy/cm sono presenti solo se il preset in onda li ha assegnati
-		// (contourDisplay): drawCountour non disegna nulla quando mancano
-		drawMeter($('.meter .cx')[0], data.x, 'X', blue, drawMeterXMax);
-		drawCountour($('.meter .cx')[0], data.cx, darkGray, drawMeterXMax);
-
-		drawMeter($('.meter .cy')[0], data.y, 'Y', blue, drawMeterYMax);
-		drawCountour($('.meter .cy')[0], data.cy, darkGray, drawMeterYMax);
-
-		drawMeter($('.meter .cxy')[0], data.m, 'merged', blue, drawMeterCMax);
-		drawCountour($('.meter .cxy')[0], data.cm, darkGray, drawMeterCMax);
+	function getMeterMaxFreq() {
+		return noteToFreq(meterMaxNote);
 	}
 
-	const toDB = x => 20 * Math.log10(x);
-	const MINDB = -12;
-	const LOG_Y = false;
-	function drawMeter(canvas, data, title, color, max) {
+	function drawMeters(data) {
+		lastMeterData = data;
+		// data.cx/cy/cm sono presenti solo se il preset in onda li ha assegnati
+		// (contourDisplay): drawCountour non disegna nulla quando mancano
+		drawMeter($('.meter .cx')[0], data.x, 'X', blue);
+		drawCountour($('.meter .cx')[0], data.cx, contourColor);
+
+		drawMeter($('.meter .cy')[0], data.y, 'Y', blue);
+		drawCountour($('.meter .cy')[0], data.cy, contourColor);
+
+		drawMeter($('.meter .cxy')[0], data.m, 'merged', blue);
+		drawCountour($('.meter .cxy')[0], data.cm, contourColor);
+	}
+
+	// magnitudine -> y in pixel sul canvas alto h: -meterGainDb in cima,
+	// METER_RANGE_DB piu' in basso (e sotto, silenzio compreso) sul fondo
+	function meterY(v, h) {
+		let db = 20 * Math.log10(v / METER_REF) + meterGainDb;
+		if (!(db > -METER_RANGE_DB))
+			return h;
+		return Math.max(0, -db / METER_RANGE_DB) * h;
+	}
+
+	// griglia leggera: una verticale per ogni la (55, 110, 220, 440 Hz, ...),
+	// stessa mappatura in semitoni di getGraphData() nel worker, e
+	// un'orizzontale ogni 12 dB di livello assoluto (0, -12, -24 dB, ...): col
+	// guadagno le righe scorrono insieme allo spettro
+	function drawMeterGrid(ctx, w, h) {
+		ctx.strokeStyle = '#dcdcdc';
+		ctx.beginPath();
+		let fmax = noteToFreq(meterMaxNote);
+		if (fmax > meterMinFreq) {
+			let span = Math.log(fmax / meterMinFreq);
+			for (let f = 27.5; f < fmax; f *= 2) {
+				if (f <= meterMinFreq)
+					continue;
+				let x = Math.round(w * Math.log(f / meterMinFreq) / span) + .5;
+				ctx.moveTo(x, 0);
+				ctx.lineTo(x, h);
+			}
+		}
+		const step = 12;
+		for (let db = Math.ceil(meterGainDb / step) * step; db < meterGainDb + METER_RANGE_DB; db += step) {
+			if (db <= meterGainDb)
+				continue;
+			let y = Math.round((db - meterGainDb) / METER_RANGE_DB * h) + .5;
+			ctx.moveTo(0, y);
+			ctx.lineTo(w, y);
+		}
+		ctx.stroke();
+	}
+
+	function drawMeter(canvas, data, title, color) {
 		let w = canvas.width, h = canvas.height;
 		let ctx = canvas.getContext('2d');
 		ctx.clearRect(0, 0, w, h);
-		ctx.strokeStyle = color;
-		ctx.fillStyle = color;
+		drawMeterGrid(ctx, w, h);
 
 		ctx.font = "20px Arial";
 		ctx.textAlign = "right";  // allinea a destra rispetto alla x data
 		ctx.textBaseline = "top"; // il punto di riferimento verticale è il top del testo
 
-		ctx.strokeStyle = blue;
 		ctx.fillStyle = blue;
 		ctx.fillText(title, w - 5, 5);
 
-		ctx.strokeStyle = color;
-		ctx.fillStyle = color;
-
-		if (LOG_Y) {
-			const gmax = 0;
-			const gmin = MINDB;
-			for (let i = 0; i < data.length; i++) {
-				let ynorm = toDB(data[i] / max);
-				let ypos = (1 - (ynorm - gmin) / (gmax - gmin)) * h;
-				ctx.beginPath();
-				ctx.moveTo(i, h);
-				ctx.lineTo(i, ypos);
-				ctx.stroke();
-			}
-		}
-		else {
-			for (let i = 0; i < data.length; i++) {
-				let ynorm = data[i] / max;
-				let ypos = (1 - ynorm) * h;
-				ctx.beginPath();
-				ctx.moveTo(i, h);
-				ctx.lineTo(i, ypos);
-				ctx.stroke();
-			}
-
-		}
-	}
-
-	function drawCountour(canvas, data, color, max) {
 		if (!data)
 			return;
-		let w = canvas.width, h = canvas.height;
-		let ctx = canvas.getContext('2d');
 		ctx.strokeStyle = color;
-		ctx.fillStyle = color;
-		const gmax = 0;
-		const gmin = MINDB;
 		ctx.beginPath();
 		for (let i = 0; i < data.length; i++) {
-			let ynorm = toDB(data[i] / max);
-			let ypos = (1 - (ynorm - gmin) / (gmax - gmin)) * h;
+			let ypos = meterY(data[i], h);
+			if (ypos >= h)
+				continue;
+			ctx.moveTo(i + .5, h);
+			ctx.lineTo(i + .5, ypos);
+		}
+		ctx.stroke();
+	}
+
+	function drawCountour(canvas, data, color) {
+		if (!data)
+			return;
+		let h = canvas.height;
+		let ctx = canvas.getContext('2d');
+		ctx.beginPath();
+		for (let i = 0; i < data.length; i++) {
+			let ypos = meterY(data[i], h);
 			if (i == 0)
 				ctx.moveTo(i, ypos);
 			else
 				ctx.lineTo(i, ypos);
 		}
+		// linea spessa con un alone chiaro sotto, perche' si stacchi dalle
+		// barre blu dello spettro
+		ctx.save();
+		ctx.lineJoin = 'round';
+		ctx.strokeStyle = 'rgba(255, 255, 255, .8)';
+		ctx.lineWidth = 4;
 		ctx.stroke();
-
+		ctx.strokeStyle = color;
+		ctx.lineWidth = 2;
+		ctx.stroke();
+		ctx.restore();
 	}
 
 	// modal
@@ -662,6 +752,8 @@ view = (function () {
 		showPresetName,
 		drawMeters,
 		getMeterSize,
+		getMeterMaxFreq,
+		setMeterSampleRate,
 		openModal,
 		closeModals,
 		setRecordingIndicator,

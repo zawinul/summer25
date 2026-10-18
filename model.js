@@ -7,7 +7,7 @@
 // aggiornare qualcosa a schermo (spinner, nome preset, meter, ...) si chiama
 // in view.
 
-const fftSize = 1024 * 2;
+const fftSize = 1024 * 8;
 const overlap = 4;
 
 let audioContext;
@@ -341,7 +341,8 @@ model = (function () {
 				let size = view.getMeterSize();
 				vocoderWorker.postMessage({
 					type: 'graph-data-request',
-					size: size
+					size: size,
+					maxFreq: view.getMeterMaxFreq(),
 				});
 			}
 			voc_received++;

@@ -109,6 +109,8 @@ let codeEditor = (function () {
 	let closeResolve = null;
 	let monacoPromise = null;
 	let statusTimer = 0;
+	let geom = null;			// { x, y, w, h } della modale, null = centrata dal CSS
+	let downOnOverlay = false;	// il pointerdown e' caduto sullo sfondo, fuori dalla modale
 
 	function log() {
 		let pars = ['code-edit'];
@@ -336,7 +338,108 @@ let codeEditor = (function () {
 		// la modale trattiene i tasti: le scorciatoie dell'app non devono scattare
 		$overlay.on('keydown', _onKeyDown);
 
+		// un click sullo sfondo vale come Close. Solo se anche il pointerdown era
+		// sullo sfondo: una selezione o un trascinamento iniziati dentro la
+		// modale e finiti fuori non devono chiuderla
+		// con le graffe: un handler jQuery che restituisce false fa preventDefault +
+		// stopPropagation, e un pointerdown annullato blocca slider e selezioni
+		$overlay.on('pointerdown', e => {
+			downOnOverlay = e.target === $overlay[0];
+		});
+		$overlay.on('click', e => {
+			if (downOnOverlay && e.target === $overlay[0])
+				_requestClose();
+			downOnOverlay = false;
+		});
+
+		_initGeometry(modal);
+
 		$('body').append($overlay);
+	}
+
+	// ------------------------------------------- posizione e dimensioni
+	/*
+		La modale nasce centrata dal CSS. Trascinando l'header la si sposta, con la
+		maniglia in basso a destra la si ridimensiona: da quel momento ha left / top /
+		width / height espliciti, sempre interamente dentro la finestra e mai sotto
+		GEOM_MIN (sotto quella misura header e barra dei pulsanti si sformano). La
+		geometria scelta resta per le aperture successive: preferenza del singolo
+		browser, in localStorage.
+	*/
+	const GEOM_KEY = 'summer25-code-editor-geom';
+	const GEOM_MIN = { w: 960, h: 420 };
+
+	function _initGeometry(modal) {
+		$('<div class="ce-resize" title="ridimensiona"></div>').appendTo(modal);
+		geom = null;
+		let saved = null;
+		try {
+			saved = JSON.parse(localStorage.getItem(GEOM_KEY));
+		} catch (e) { }
+		if (saved && [saved.x, saved.y, saved.w, saved.h].every(v => isFinite(v)))
+			_applyGeometry(modal[0], saved);
+
+		$('.ce-header', modal).on('pointerdown', e => {
+			// i campi e i pulsanti dell'header restano usabili
+			if ($(e.target).closest('input, button, select, label, textarea, .ce-header-extra').length)
+				return;
+			_trackPointer(e, modal[0], (g, dx, dy) => ({ x: g.x + dx, y: g.y + dy, w: g.w, h: g.h }));
+		});
+		$('.ce-resize', modal).on('pointerdown', e => {
+			// l'angolo in alto a sinistra resta fermo: si allarga solo fin dove
+			// c'e' finestra, senza spingere la modale
+			_trackPointer(e, modal[0], (g, dx, dy) => ({
+				x: g.x, y: g.y,
+				w: Math.min(g.w + dx, window.innerWidth - g.x),
+				h: Math.min(g.h + dy, window.innerHeight - g.y)
+			}));
+		});
+		$(window).on('resize.code-editor', () => {
+			if (geom)
+				_applyGeometry(modal[0], geom);
+		});
+	}
+
+	function _applyGeometry(el, g) {
+		const vw = window.innerWidth, vh = window.innerHeight;
+		const w = _clamp(g.w, Math.min(GEOM_MIN.w, vw), vw);
+		const h = _clamp(g.h, Math.min(GEOM_MIN.h, vh), vh);
+		geom = {
+			x: _clamp(g.x, 0, vw - w),
+			y: _clamp(g.y, 0, vh - h),
+			w: w,
+			h: h
+		};
+		$(el).addClass('ce-placed').css({ left: geom.x, top: geom.y, width: geom.w, height: geom.h });
+	}
+
+	function _clamp(v, min, max) {
+		return Math.max(min, Math.min(max, v));
+	}
+
+	// segue il puntatore dal pointerdown al rilascio; next(start, dx, dy) da' la
+	// geometria voluta a partire da quella di inizio gesto
+	function _trackPointer(e, el, next) {
+		if (e.button != 0)
+			return;
+		e.preventDefault();
+		const r = el.getBoundingClientRect();
+		const start = { x: r.left, y: r.top, w: r.width, h: r.height };
+		const x0 = e.clientX, y0 = e.clientY;
+		const target = e.currentTarget;
+		target.setPointerCapture(e.pointerId);
+		const move = ev => _applyGeometry(el, next(start, ev.clientX - x0, ev.clientY - y0));
+		const up = () => {
+			target.removeEventListener('pointermove', move);
+			target.removeEventListener('pointerup', up);
+			target.removeEventListener('pointercancel', up);
+			try {
+				localStorage.setItem(GEOM_KEY, JSON.stringify(geom));
+			} catch (err) { }
+		};
+		target.addEventListener('pointermove', move);
+		target.addEventListener('pointerup', up);
+		target.addEventListener('pointercancel', up);
 	}
 
 	function _destroy() {
@@ -348,6 +451,7 @@ let codeEditor = (function () {
 		if (statusTimer)
 			clearTimeout(statusTimer);
 		statusTimer = 0;
+		$(window).off('resize.code-editor');
 		$overlay.remove();
 		$overlay = null;
 

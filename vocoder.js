@@ -298,34 +298,29 @@ function computeLfo() {
 }
 
 
-// posizione (in banda, non arrotondata) sull'asse log corrispondente al
-// pixel p di un grafico largo `size`: l'inversa della mappatura banda -> pixel
-// usata piu' sotto per x/y/m, cosi' le curve di contour restano allineate
-// alle barre sotto di loro.
-function pixelToBand(p, size, bandCount) {
-	if (p <= 0)
-		return 0;
-	let band = Math.exp(Math.log(p) * Math.log(bandCount) / Math.log(size));
-	return Math.min(band, bandCount - 1);
+// Asse X dei meter: lineare in semitoni da GRAPH_MIN_FREQ fino a maxFreq, che
+// arriva con la graph-data-request (lo zoom X dei meter, v. view.js, che ha
+// una copia di GRAPH_MIN_FREQ per la griglia). Si parte da 55 Hz e non dalla
+// prima banda: sotto ci sono 2-3 bande che su una scala in semitoni si
+// prenderebbero piu' di un'ottava di larghezza senza dire quasi niente.
+// graphPixelBand(p) e' la banda (non arrotondata) all'inizio del pixel p di un
+// grafico largo `size`.
+const GRAPH_MIN_FREQ = 55;
+function graphPixelBand(p, size, minBand, maxBand) {
+	return minBand * Math.pow(maxBand / minBand, p / size);
 }
 
-function getGraphData(size, data) {
+function getGraphData(size, maxFreq, data) {
 	let ret = getGraphData.ret;
-	let pos = getGraphData.pos;
 	let bandCount = fftSize / 2 + 1;
+	let nyquist = bandToFrequency(bandCount - 1);
+	if (!(maxFreq > 0) || maxFreq > nyquist)
+		maxFreq = nyquist;
+	let minBand = GRAPH_MIN_FREQ / bandToFrequency(1);
+	let maxBand = Math.max(maxFreq / bandToFrequency(1), minBand * 2);
 
 	for (let key in data) {
 		let src = data[key];
-
-		// cx/cy/cm: non un array di banda ma una funzione di contour (freq ->
-		// ampiezza) assegnata da contourDisplay - si valuta un punto per pixel,
-		// niente bucketing log (che serve solo a ridurre un array piu' grande)
-		if (typeof src == 'function') {
-			let dst = ret[key] = ret[key] || new Float32Array(size);
-			for (let p = 0; p < size; p++)
-				dst[p] = src(bandToFrequency(pixelToBand(p, size, bandCount)));
-			continue;
-		}
 
 		// niente da mostrare questo frame (contourDisplay lasciato a null): non
 		// lasciare in giro il valore del frame/preset precedente
@@ -334,19 +329,43 @@ function getGraphData(size, data) {
 			continue;
 		}
 
-		let dst = ret[key] = ret[key] || new Float32Array(size);
-		dst.fill(0);
-		for (let j = 1; j < src.length; j++) {
-			let p = pos[j];
-			if (p === undefined)
-				p = pos[j] = Math.round(Math.exp(Math.log(size) * Math.log(j) / Math.log(src.length)));
-			dst[p] = Math.max(dst[p], src[j]);
+		let dst = ret[key];
+		if (!dst || dst.length != size)
+			dst = ret[key] = new Float32Array(size);
+
+		// cx/cy/cm: non un array di banda ma una funzione di contour (freq ->
+		// ampiezza) assegnata da contourDisplay - si valuta un punto per pixel,
+		// al centro del pixel
+		if (typeof src == 'function') {
+			for (let p = 0; p < size; p++)
+				dst[p] = src(bandToFrequency(graphPixelBand(p + .5, size, minBand, maxBand)));
+			continue;
+		}
+
+		// x/y/m: per ogni pixel il massimo delle bande che ci cadono dentro; in
+		// basso, dove un pixel e' piu' stretto di una banda, si interpola fra
+		// le due bande vicine invece di lasciare buchi
+		let lo = graphPixelBand(0, size, minBand, maxBand);
+		for (let p = 0; p < size; p++) {
+			let hi = graphPixelBand(p + 1, size, minBand, maxBand);
+			let b0 = Math.ceil(lo), b1 = Math.min(Math.ceil(hi) - 1, src.length - 1);
+			let v = 0;
+			if (b1 >= b0) {
+				for (let b = b0; b <= b1; b++)
+					v = Math.max(v, src[b]);
+			}
+			else {
+				let c = (lo + hi) / 2, i = Math.floor(c), t = c - i;
+				if (i + 1 < src.length)
+					v = src[i] * (1 - t) + src[i + 1] * t;
+			}
+			dst[p] = v;
+			lo = hi;
 		}
 	}
 	return ret;
 }
 getGraphData.ret = {};
-getGraphData.pos = [];
 
 let frameX, frameY, mergedFrame;
 function fillNextFrame(memory) {
@@ -576,7 +595,7 @@ self.onmessage = async function (event) {
 		// let m = mergedFrame ? mergedFrame.magnitudes : null;
 		if (drawData) {
 
-			let graphData = getGraphData(d.size, drawData);
+			let graphData = getGraphData(d.size, d.maxFreq, drawData);
 			self.postMessage({
 				type: 'graph-data',
 				data: graphData,

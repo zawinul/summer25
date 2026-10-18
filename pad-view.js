@@ -121,6 +121,13 @@ mousepad = (function () {
 		$(document).on("mousemove  click pointerdown pointermove pointercancel pointerup pointerout", function (evt) {
 			// console.log(`Mouse or pointer event: ${evt.type}`);
 
+			// gli eventi dentro una finestra modale (editor degli script, MIDI,
+			// dialoghi) non sono per il pad: le coordinate cadrebbero comunque sul
+			// canvas sottostante e trascinare uno slider o spostare / ridimensionare
+			// la finestra muoverebbe anche il punto del drag
+			if ($(evt.target).closest('.code-editor-overlay, .modal-overlay, .midi-modal, .modal').length)
+				return;
+
 			// Sulla situazione mobile evita che il drag sul pad faccia
 			// scrollare/zoomare la pagina (v. anche touch-action: none in
 			// situations/mobile/style.css). I controlli veri (pausa, volume, le
