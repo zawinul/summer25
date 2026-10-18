@@ -49,24 +49,28 @@
 			</div>
 
 
-			<div class="file-input wx draggable no-fullscreen" title="you can drag&drop here&#13;your X wave file">
+			<!-- sorgenti X e Y: campione o ingresso audio, si scelgono nella modale
+			     di source-view.js; il pannello accetta anche il drop di un file -->
+			<div class="file-input source-panel wx draggable no-fullscreen"
+				title="X source: a sample or the audio input&#13;you can also drag&drop an audio file here">
 				<div class="row">
-					<label>X wave</label>
-					<button id="load-x-wave" title="">💾 load</button>
+					<label>X source</label>
+					<button class="source-choose" data-index="x" title="choose the X source (Shift+X)">change…</button>
 				</div>
 				<div class="row">
-					<div class="name xwavename" style="flex:1;text-align: left;"></div>
+					<div class="name xwavename"></div>
 				</div>
 			</div>
 
 
-			<div class="file-input wy draggable no-fullscreen" title="you can drag&drop here&#13;your Y wave file">
+			<div class="file-input source-panel wy draggable no-fullscreen"
+				title="Y source: a sample or the audio input&#13;you can also drag&drop an audio file here">
 				<div class="row">
-					<label>Y wave</label>
-					<button id="load-y-wave" title="">💾 load</button>
+					<label>Y source</label>
+					<button class="source-choose" data-index="y" title="choose the Y source (Shift+Y)">change…</button>
 				</div>
 				<div class="row">
-					<div class="name ywavename" style="flex:1;text-align: left;"></div>
+					<div class="name ywavename"></div>
 				</div>
 			</div>
 
@@ -381,24 +385,6 @@
 			</div>
 		</div>
 	</div>
-
-	<div id="modal-load-wave" class="modal draggable">
-		You can
-		<ul>
-			<li>
-				select a demo wave here
-				<select id="select-wave">
-				</select>
-			</li>
-			<li>
-				load one from disk by clicking <button id="load-x-wave">💾 load</button>
-			</li>
-			<li>
-				drag&drop your file in this area
-			</li>
-		</ul>
-	</div>
-
 
 	<div id="modal-load-preset" class="modal draggable">
 		You can

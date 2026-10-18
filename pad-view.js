@@ -274,12 +274,14 @@ mousepad = (function () {
 	const redrawCenterWaves = debounce(_redrawCenterWaves, 100);
 
 	// Store new waveform data for the given axis ('x' or 'y') and trigger a redraw.
+	// wave null: sorgente senza campione (ingresso audio), niente da disegnare
 	function setWave(index, wave) {
 		index = (index.toLowerCase() == 'y') ? 'y' : 'x';
+		let len = wave ? wave.length : 0;
 		waves[index] = {
 			data: wave,
-			len: wave.length,
-			range: [0, wave.length]
+			len,
+			range: [0, len]
 		};
 		redraw();
 	}
@@ -426,17 +428,80 @@ mousepad = (function () {
 		return { min, max, globalmin, globalmax, globalrange }
 	}
 
+	// Ingresso audio: niente campione sul main thread, il worker manda ogni
+	// ~100ms un inviluppo min/max del buffer (dal piu' vecchio al piu' recente,
+	// v. postInputEnvelopes in vocoder.js). Si ridisegna al piu' una volta per
+	// animation frame anche con X e Y entrambi su ingresso. Un inviluppo
+	// arrivato in ritardo, dopo che la sorgente e' tornata un campione, si scarta
+	let inputRedrawPending = false;
+
+	function setInputEnvelope(index, min, max, realtime) {
+		if (waves[index].data)
+			return;
+		waves[index].env = { min, max, realtime };
+		if (inputRedrawPending)
+			return;
+		inputRedrawPending = true;
+		requestAnimationFrame(() => {
+			inputRedrawPending = false;
+			redraw();
+		});
+	}
+
+	// min/max di un campione, ricalcolato solo se cambia la larghezza: con un
+	// ingresso audio sull'altro asse si ridisegna ~10 volte al secondo, e
+	// rifare getMinMax su milioni di campioni a ogni giro pesa sul main thread
+	// (che e' anche il ponte dei frame). setWave crea un oggetto nuovo, quindi
+	// la cache si azzera da sola cambiando campione
+	function cachedMinMax(wave, key, extent, compute) {
+		let cache = wave.cache || (wave.cache = {});
+		if (!cache[key] || cache[key].extent != extent)
+			cache[key] = { extent, r: compute() };
+		return cache[key].r;
+	}
+
+	// scala minima dell'inviluppo: un ingresso quasi muto resta piatto invece
+	// di essere ingrandito fino a riempire la banda
+	const INPUT_MIN_SCALE = .05;
+
+	// come getMinMax, ma ricampionando un inviluppo su n pixel. abs: per la
+	// heatmap centrale, che usa solo l'ampiezza
+	function getEnvMinMax(env, n, abs) {
+		let min = [], max = [], peak = INPUT_MIN_SCALE;
+		let count = env.min.length;
+		for (let i = 0; i < n; i++) {
+			let b0 = Math.floor(i * count / n);
+			let b1 = Math.max(b0 + 1, Math.floor((i + 1) * count / n));
+			let lo = 0, hi = 0;
+			for (let b = b0; b < b1 && b < count; b++) {
+				lo = Math.min(lo, env.min[b]);
+				hi = Math.max(hi, env.max[b]);
+			}
+			if (abs) {
+				hi = Math.max(-lo, hi);
+				lo = 0;
+			}
+			min[i] = lo;
+			max[i] = hi;
+			peak = Math.max(peak, -lo, hi);
+		}
+		if (abs)
+			return { min, max, globalmin: 0, globalmax: peak, globalrange: peak };
+		return { min, max, globalmin: -peak, globalmax: peak, globalrange: 2 * peak };
+	}
+
 	// Draw the waveform for `index` axis in the corresponding side ruler band.
 	function redrawBandWave(index) {
 		// if (NO_DRAW)
 		// 	return;
 		let c = canvases.wavebar.ctx;
-		let data = waves[index].data;
-		if (!data)
+		let wave = waves[index];
+		if (!wave.data && !wave.env)
 			return;
-		let len = data.length;
 		let start, end, extent = w - BANDW;
-		let { min, max, globalmin, globalmax, globalrange } = getMinMax(data, extent);
+		let { min, max, globalmin, globalmax, globalrange } = wave.data
+			? cachedMinMax(wave, 'band', extent, () => getMinMax(wave.data, extent))
+			: getEnvMinMax(wave.env, extent, false);
 		let v0, v1;
 		if (index == 'x') {
 			v0 = BANDW - 5;
@@ -485,16 +550,17 @@ mousepad = (function () {
 	}
 
 	// Draw the waveform for `index` axis as a translucent heatmap across the main pad area.
+	// Ingresso realtime: niente heatmap, la posizione su quell'asse non conta.
 	function redrawCenterWave(index) {
 		let c = canvases.wave.ctx;
-		if (!waves[index].data)
+		let wave = waves[index];
+		if (!wave.data && !(wave.env && !wave.env.realtime))
 			return;
 
-		let data = waves[index].data.map(x => Math.abs(x));
-		let len = data.length;
-
 		let extent = space.width;
-		let { min, max, globalmin, globalmax, globalrange } = getMinMax(data, extent);
+		let { min, max, globalmin, globalmax, globalrange } = wave.data
+			? cachedMinMax(wave, 'center', extent, () => getMinMax(wave.data.map(x => Math.abs(x)), extent))
+			: getEnvMinMax(wave.env, extent, true);
 		let v0 = 0;
 		let v1 = 1;
 		c.lineWidth = 1;
@@ -866,6 +932,7 @@ mousepad = (function () {
 		d['m.frame_max_ms'] = workerMonitor.frame_max_ms ?? 'n/d';
 		d['m.budget_ms'] = n2(workerMonitor.budget_ms ?? 'n/d');
 		d['m.waves'] = `${workerMonitor.wave_x ?? '?'} ${workerMonitor.wave_y ?? '?'}`;
+		d['m.in_resync'] = workerMonitor.in_resync ?? 'n/d';
 		d['m.merge_max_ms'] = workerMonitor.call_max_ms ?? 'n/d';
 
 		// Il thread audio: tempo speso in process() nell'ultimo secondo e chiamata
@@ -950,6 +1017,7 @@ mousepad = (function () {
 		init, reposition, redraw,
 		redrawInfo,
 		setWave,
+		setInputEnvelope,
 		setMode,
 		getMode: () => mode,
 		showOscStatus,

@@ -516,6 +516,100 @@ button.padmode.padmode.on {
 #modal-load-preset {
   width: 450px;
 }
+.source-panel .name {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.source-modal {
+  width: 560px;
+  max-width: 90vw;
+  text-align: left;
+  font-size: 13px;
+}
+.source-modal .sm-hint {
+  color: #666;
+  font-size: 12px;
+}
+.source-modal .sm-current {
+  margin-bottom: 10px;
+}
+.source-modal .sm-kinds {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.source-modal .sm-kind {
+  flex: 1;
+  display: block;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+.source-modal .sm-kind:has(input:checked) {
+  border-color: #007bff;
+  background-color: #eef5ff;
+}
+.source-modal .sm-kind .sm-hint {
+  display: block;
+  margin-top: 2px;
+}
+.source-modal .sm-grid {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 8px 10px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.source-modal .sm-grid > label {
+  color: #444;
+}
+.source-modal .sm-library {
+  width: 100%;
+}
+.source-modal .sm-url-row {
+  display: flex;
+  gap: 6px;
+}
+.source-modal .sm-url-row .sm-url {
+  flex: 1;
+  min-width: 0;
+}
+.source-modal .sm-drop {
+  border: 2px dashed #aaa;
+  border-radius: 4px;
+  padding: 14px;
+  text-align: center;
+  color: #666;
+}
+.source-modal .sm-options {
+  display: flex;
+  gap: 14px;
+}
+.source-modal .sm-options.sm-modes {
+  flex-direction: column;
+  gap: 6px;
+}
+.source-modal .sm-options.sm-modes .sm-hint {
+  display: block;
+  margin-left: 22px;
+}
+.source-modal .sm-seconds {
+  width: 60px;
+}
+.source-modal .sm-apply-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.source-modal .sm-error {
+  display: none;
+  margin-top: 10px;
+  color: #c62828;
+}
 kbd {
   background-color: rgba(50, 50, 50, 0.5);
   border: 1px solid #b6bec6;

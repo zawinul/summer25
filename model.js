@@ -7,7 +7,8 @@
 // aggiornare qualcosa a schermo (spinner, nome preset, meter, ...) si chiama
 // in view.
 
-const fftSize = 1024 * 8;
+// ?fftsize=<n> la ritara per esperimenti (v. app-shell.js); costante per la sessione
+const fftSize = window.APP_FFT_SIZE || 1024 * 8;
 const overlap = 4;
 
 let audioContext;
@@ -355,6 +356,10 @@ model = (function () {
 			window.graphData = graphData;
 			view.drawMeters(graphData);
 		}
+		if (d.type == 'input-env') {
+			// inviluppo di un ingresso audio, per le bande del pad (v. audio-in.js)
+			mousepad.setInputEnvelope(d.index, d.min, d.max, d.realtime);
+		}
 		if (d.type == 'error') {
 
 		}
@@ -372,13 +377,15 @@ model = (function () {
 		let w = demoWaves[Math.floor(Math.random() * demoWaves.length)];
 		let { file, name } = w;
 		let url = file.replace('./', wavePrefix);
-		loadWave(index, url);
+		return loadWave(index, url);
 	}
 
 	async function loadWave(index, url) {
 		try {
 			view.spinnerOn();
 			let resp = await fetch(url);
+			if (!resp.ok)
+				throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
 			let buf = await resp.arrayBuffer();
 			await setWave(index, buf, getFileName(url));
 		} finally {
@@ -386,12 +393,67 @@ model = (function () {
 		}
 	}
 
+	// configurazione dell'ingresso audio per canale ({ channel, mode, seconds }),
+	// null se la sorgente e' un campione - v. audio-in.js
+	let inputSource = { x: null, y: null };
+
+	function getInputSource(index) {
+		return inputSource[index];
+	}
+
+	// la sorgente index torna a essere un campione: l'ingresso, se nessun
+	// altro lo usa, si rilascia (il worker butta il suo buffer da solo, con la
+	// set-wave che segue)
+	function releaseInput(index) {
+		inputSource[index] = null;
+		audioIn.release(index);
+	}
+
+	async function setAudioInput(index, cfg) {
+		await audioIn.acquire(index);
+		cfg = { channel: cfg.channel, mode: cfg.mode, seconds: cfg.seconds };
+		inputSource[index] = cfg;
+		let name = audioIn.label(cfg);
+		// niente campione sul main thread: le bande del pad restano vuote
+		if (index == 'y') {
+			waveY = null;
+			waveYname = name;
+		}
+		else {
+			waveX = null;
+			waveXname = name;
+		}
+		mousepad.setWave(index, null);
+		view.showWaveName(index, name);
+		vocoderWorker.postMessage(Object.assign({ type: 'set-audio-in', index }, cfg));
+	}
+
+	// ingresso audio chiesto da un preset: il browser puo' chiedere il permesso
+	// del microfono. Se non si apre la sorgente resta vuota, col nome che lo dice
+	async function restoreInput(index, cfg) {
+		try {
+			await setAudioInput(index, cfg);
+		} catch (e) {
+			log(`preset: ingresso audio per ${index} non disponibile`, e);
+			releaseInput(index);
+			if (index == 'y')
+				waveY = null;
+			else
+				waveX = null;
+			mousepad.setWave(index, null);
+			view.showWaveName(index, audioIn.label(cfg) + ' (not available)');
+			vocoderWorker.postMessage({ type: 'set-wave', index, buffer: new ArrayBuffer(0) });
+		}
+	}
+
 	async function setWave(index, arrayBuffer, name) {
+		// prima la decodifica: se il file non e' audio la sorgente resta com'era
+		let audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+		releaseInput(index);
 		if (index == 'y')
 			waveYname = name;
 		else
 			waveXname = name;
-		let audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
 		if (audioBuffer.numberOfChannels > 1) {
 			console.warn("L'audio non è mono. Si utilizza solo il primo canale.");
 		}
@@ -508,24 +570,26 @@ model = (function () {
 
 
 	function restoreDataV2(obj) {
-		mousepad.setWave('x', waveX, obj.xname);
-		view.showWaveName('x', obj.xname);
-		mousepad.setWave('y', waveY, obj.yname);
-		view.showWaveName('y', obj.yname);
-
-		let xpayload = {
-			type: 'set-wave',
-			index: 'x',
-			buffer: waveX.buffer
-		};
-		vocoderWorker.postMessage(xpayload);
-
-		let ypayload = {
-			type: 'set-wave',
-			index: 'y',
-			buffer: waveY.buffer
-		};
-		vocoderWorker.postMessage(ypayload);
+		let wave = { x: waveX, y: waveY };
+		for (let index of ['x', 'y']) {
+			// sorgente audio in: il preset ne porta solo la configurazione
+			// (xinput / yinput), nessun campione. Se l'ingresso era gia' aperto
+			// non lo si chiude per riaprirlo subito dopo: setAudioInput lo riusa
+			let input = obj[index + 'input'];
+			if (input) {
+				restoreInput(index, input);
+				continue;
+			}
+			releaseInput(index);
+			let name = obj[index + 'name'];
+			mousepad.setWave(index, wave[index], name);
+			view.showWaveName(index, name);
+			vocoderWorker.postMessage({
+				type: 'set-wave',
+				index,
+				buffer: wave[index].buffer
+			});
+		}
 
 		for (let paramName of Object.keys(paramStore.getAll())) {
 			let v = obj.par[paramName];
@@ -626,6 +690,11 @@ model = (function () {
 		// solo se vero: i preset che non usano il MIDI restano identici a prima
 		if (midiModel.getPresetUseMidi())
 			d.useMidi = true;
+		// sorgente audio in: solo la configurazione, il campione resta vuoto
+		// (wx/wy sono gia' lunghi 0). Assente per le sorgenti campione
+		for (let index of ['x', 'y'])
+			if (inputSource[index])
+				d[index + 'input'] = Object.assign({}, inputSource[index]);
 
 		let txt = fileMagic + '\n' + jsyaml.dump(d) + jsonTerminator;
 		return concatenateBytes(txt, wx, wy);
@@ -664,6 +733,8 @@ model = (function () {
 		randomWave,
 		loadWave,
 		setWave,
+		setAudioInput,
+		getInputSource,
 		loadPresetByName,
 		loadPreset,
 		restoreBytes,

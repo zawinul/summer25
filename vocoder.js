@@ -90,7 +90,12 @@ function reportMonitor() {
 		// silenzio a costo zero - ed e' indistinguibile da "tutto sotto controllo"
 		// se non lo si guarda (v. frame_time_acc)
 		wave_x: waveX && waveX != emptyWave ? waveX.len : 0,
-		wave_y: waveY && waveY != emptyWave ? waveY.len : 0
+		wave_y: waveY && waveY != emptyWave ? waveY.len : 0,
+		// ingresso audio: riallineamenti dell'orologio di lettura da inizio
+		// sessione, per x e y (- se non e' un ingresso). Pochi all'avvio e
+		// dopo una pausa sono normali, se crescono di continuo i frame non
+		// arrivano a ritmo con l'ingresso (v. AUDIO.md)
+		in_resync: ['x', 'y'].map(k => inputWaves[k] ? inputWaves[k].resync : '-').join(' ')
 	};
 	// performance.memory: estensione solo Chrome/Blink, non standard - qui
 	// siamo pero' in un Worker classico (non l'AudioWorklet, dove performance
@@ -372,6 +377,8 @@ function fillNextFrame(memory) {
 
 	if (waveX == emptyWave && waveY == emptyWave) {
 		memory.fill(0);
+		// meter vuoti, non fermi sull'ultimo frame
+		drawData = { x: null, y: null, m: null, cx: null, cy: null, cm: null };
 		return;
 	}
 	frameX = waveX.getAnalizedFrame(outparams.posx + outparams.lfox, memory);
@@ -387,10 +394,17 @@ function fillNextFrame(memory) {
 		transpose(frameY.magnitudes, frameY.phaseDeviation, f => f * fact);
 	}
 
-	if (waveX == emptyWave)
-		mergedFrame = frameY;
-	else if (waveY == emptyWave)
-		mergedFrame = frameX;
+	// con una sola sorgente il merge non gira: drawData (i meter) va riempito
+	// qui, altrimenti resta null e i meter non si aggiornano mai
+	if (waveX == emptyWave || waveY == emptyWave) {
+		mergedFrame = waveX == emptyWave ? frameY : frameX;
+		drawData = {
+			x: waveX == emptyWave ? null : frameX.magnitudes,
+			y: waveY == emptyWave ? null : frameY.magnitudes,
+			m: mergedFrame.magnitudes,
+			cx: null, cy: null, cm: null,
+		};
+	}
 	else
 		mergedFrame = mergeFrame(frameX, frameY);
 
@@ -502,6 +516,17 @@ function mixcep(ax, ay) {
 function setwave(index, buffer) {
 	let data = new Float32Array(buffer);
 	let len = data.length;
+	inputWaves[index] = null;
+	// campione vuoto (sorgente audio in non disponibile, preset salvati cosi'):
+	// nessuna sorgente. Con len 0 getAnalizedFrame calcolerebbe ph % 0 = NaN
+	if (!len) {
+		if (index == 'y')
+			waveY = emptyWave;
+		else
+			waveX = emptyWave;
+		log('set wave ' + index + ': vuota');
+		return;
+	}
 	let left = 0;
 	let right = len;
 	let ph = 0;
@@ -520,6 +545,148 @@ function setwave(index, buffer) {
 	else
 		waveX = w;
 	log('set wave ' + index);
+}
+
+// ------------------------------------------------------------ ingresso audio
+// I blocchi stereo arrivano dal worklet di cattura (audio-in.worklet.js) su una
+// MessagePort diretta, senza passare dal main thread. Ogni sorgente che usa
+// l'ingresso ha il suo buffer circolare mono (il canale scelto, o la media di
+// L e R) e ha la stessa interfaccia di un campione: getAnalizedFrame(pos).
+let audioInPort = null;
+let inputWaves = { x: null, y: null };
+
+// ingresso audio (buffered e realtime): dopo un riallineamento l'orologio sta `slack` campioni
+// dietro il piu' recente analizzabile, per assorbire il jitter fra arrivo dei
+// blocchi d'ingresso (512 campioni, v. audio-in.worklet.js) e richieste dei
+// frame; se resta indietro di piu' di `maxLag` si riallinea. Almeno un hop,
+// ma mai meno di 3 blocchi: con fftSize piccole un hop vale un blocco solo
+const REALTIME_MIN_SLACK = 3 * 512;
+
+function setAudioIn(index, cfg) {
+	const realtime = cfg.mode == 'realtime';
+	// l'analisi in un punto legge da point - fftSize/2 - hopSize/2 a
+	// point + fftSize/2 + hopSize/2: i punti estremi devono restare dentro i
+	// dati scritti
+	const margin = fftSize / 2 + hopSize / 2 + 1;
+	const slack = Math.max(hopSize, REALTIME_MIN_SLACK);
+	const maxLag = slack + Math.max(3 * hopSize, 2 * REALTIME_MIN_SLACK);
+	// il realtime tiene solo quanto serve alla finestra piu' il ritardo massimo
+	const len = realtime
+		? 2 * margin + maxLag + 4 * hopSize
+		: Math.round(cfg.seconds * sampleRate);
+	const data = new Float32Array(len);
+	const analyzeAtPoint = createSimplifiedAnalysisAtPoint();
+
+	// "adesso" visto dall'analisi: avanza di esattamente un hop a frame, non
+	// con la testa di scrittura. La testa avanza a blocchi da 512 che arrivano
+	// quando capita: legarsi a lei faceva distare due frame consecutivi a volte
+	// 1536 e a volte 2560 campioni invece di 2048 (fftSize 8192), cioe' una
+	// velocita' che ballava del 25% da un frame all'altro - sul buffered con X
+	// fermo si sentiva come segnale a pezzi. Si salta (e si conta in resync)
+	// solo se l'orologio supera i dati arrivati o resta troppo indietro:
+	// all'avvio, dopo una pausa, se il worker si inceppa
+	function clock() {
+		const newest = w.written - margin;
+		let now = w.read + hopSize;
+		if (now > newest || now < newest - maxLag) {
+			now = newest - slack;
+			w.resync++;
+		}
+		w.read = now;
+		return now;
+	}
+
+	// realtime: pos non conta, si analizza sempre "adesso".
+	// buffered: pos 1 = adesso, pos 0 = span campioni prima, cioe' il piu'
+	// vecchio ancora intero nel buffer (silenzio finche' il buffer non si e'
+	// riempito). Con pos fermo il punto avanza di un hop a frame come in
+	// realtime: una linea di ritardo. Oltre [0, 1] (LFO) si gira come per i
+	// campioni
+	const span = len - 2 * margin - maxLag;
+	function getAnalizedFrame(pos) {
+		let point = clock();
+		if (!realtime) {
+			let n = pos >= 0 && pos <= 1 ? pos : pos - Math.floor(pos);
+			point = Math.round(point - (1 - n) * span);
+		}
+		return analyzeAtPoint(data, ((point % len) + len) % len);
+	}
+	// inviluppo per il disegno delle bande del pad (v. postInputEnvelopes):
+	// min/max per secchi di envSize campioni, che seguono il buffer circolare
+	const envSize = Math.ceil(len / ENV_BUCKETS);
+	const envCount = Math.ceil(len / envSize);
+
+	// written: campioni scritti da sempre, la testa di scrittura e' written % len
+	const w = {
+		data, len, written: 0, read: -Infinity, resync: 0,
+		envSize, envMin: new Float32Array(envCount), envMax: new Float32Array(envCount),
+		channel: cfg.channel, mode: cfg.mode, getAnalizedFrame
+	};
+	inputWaves[index] = w;
+	if (index == 'y')
+		waveY = w;
+	else
+		waveX = w;
+	log(`ingresso audio su ${index}: ${cfg.channel} ${cfg.mode}` + (realtime ? '' : ` ${cfg.seconds}s`));
+}
+
+function writeAudioIn(left, right) {
+	for (const index in inputWaves) {
+		const w = inputWaves[index];
+		if (!w)
+			continue;
+		const src = w.channel == 'left' ? left : w.channel == 'right' ? right : null;
+		const data = w.data, len = w.len, n = left.length;
+		const envSize = w.envSize, envMin = w.envMin, envMax = w.envMax;
+		let p = w.written % len;
+		for (let i = 0; i < n; i++) {
+			const v = src ? src[i] : (left[i] + right[i]) * .5;
+			data[p] = v;
+			// un secchio che si comincia a riscrivere riparte da zero
+			const b = (p / envSize) | 0;
+			if (p % envSize == 0)
+				envMin[b] = envMax[b] = v;
+			else if (v < envMin[b])
+				envMin[b] = v;
+			else if (v > envMax[b])
+				envMax[b] = v;
+			if (++p == len)
+				p = 0;
+		}
+		w.written += n;
+	}
+	const now = Date.now();
+	if (now - lastEnvPost >= ENV_POST_MS) {
+		lastEnvPost = now;
+		postInputEnvelopes();
+	}
+}
+
+// Inviluppo dei buffer d'ingresso per le bande del pad (pad-view.js
+// setInputEnvelope): ENV_BUCKETS secchi min/max, dal piu' vecchio al piu'
+// recente, ogni ENV_POST_MS. Parte solo mentre arriva audio, quindi in pausa
+// (AudioContext sospeso, worklet fermo) il disegno resta fermo com'e'.
+const ENV_BUCKETS = 600;
+const ENV_POST_MS = 100;
+let lastEnvPost = 0;
+
+function postInputEnvelopes() {
+	for (const index in inputWaves) {
+		const w = inputWaves[index];
+		if (!w)
+			continue;
+		const count = w.envMin.length;
+		// il secchio in scrittura e' il piu' recente, quello dopo il piu' vecchio
+		const current = ((w.written % w.len) / w.envSize) | 0;
+		const min = new Float32Array(count), max = new Float32Array(count);
+		for (let i = 0; i < count; i++) {
+			const b = (current + 1 + i) % count;
+			min[i] = w.envMin[b];
+			max[i] = w.envMax[b];
+		}
+		self.postMessage({ type: 'input-env', index, min, max, realtime: w.mode == 'realtime' },
+			[min.buffer, max.buffer]);
+	}
 }
 
 self.onmessage = async function (event) {
@@ -581,12 +748,31 @@ self.onmessage = async function (event) {
 			outparams.posy = inparams.targety;
 			delete inparams.forcey;
 		}
+		return;
 	}
 
 
 	if (type == 'set-wave') {
 		log('worker setwave ' + d.index);
 		setwave(d.index, d.buffer);
+		return;
+	}
+
+	// ingresso audio, v. audio-in.js
+	if (type == 'set-audio-in') {
+		setAudioIn(d.index, d);
+		return;
+	}
+	if (type == 'audio-in-port') {
+		audioInPort = event.ports[0];
+		audioInPort.onmessage = e => writeAudioIn(e.data.left, e.data.right);
+		return;
+	}
+	if (type == 'audio-in-close') {
+		if (audioInPort)
+			audioInPort.close();
+		audioInPort = null;
+		return;
 	}
 
 	if (type == 'graph-data-request') {
@@ -601,6 +787,7 @@ self.onmessage = async function (event) {
 				data: graphData,
 			});
 		}
+		return;
 	}
 	if (type == 'new-frame-request') {
 		onFrameRequest();

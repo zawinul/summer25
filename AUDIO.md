@@ -84,6 +84,7 @@ del worklet) e anche a dito staccato dal pad. Prefissi: `o.` oscillatore,
 | `m.frame_ms_s` | ms di lavoro del worker nell'ultimo secondo (su 1000 disponibili) |
 | `m.frame_max_ms` vs `m.budget_ms` | costo del frame peggiore contro il tempo disponibile (un hop). Vicini = il worker è al limite |
 | `m.waves` | lunghezza delle due wave caricate. `0 0` = il worker produce zeri, cioè silenzio a costo quasi nullo |
+| `m.in_resync` | per x e y, riallineamenti dell'orologio di lettura di un ingresso audio (buffered o realtime) da inizio sessione (`-` se quella sorgente non lo è). L'orologio avanza di un hop esatto a frame, non con l'arrivo dei blocchi d'ingresso; salta solo se supera i dati arrivati o resta troppo indietro. Qualche salto all'avvio e dopo una pausa è normale (un click ciascuno); se cresce di continuo i frame non vanno a ritmo con l'ingresso |
 | `m.merge_max_ms` | la chiamata a `customMerge.doIt()` più lenta del secondo |
 | `a.base_ms`, `a.output_ms` | buffer interno del contesto e latenza di uscita |
 | `a.frames_per_buffer` | frame del vocoder che stanno in un buffer di uscita |
@@ -124,6 +125,7 @@ Letti in `app-shell.js` (`boot`) tranne dove indicato.
 | `debug` | mostra il pannello debug (`view.js`) |
 | `latency=<secondi>\|playback\|interactive` | `latencyHint` dell'AudioContext. Il default dell'app è 100 ms su mobile e quello del dispositivo su desktop. `interactive` torna al percorso a bassa latenza (click su mobile), `playback` chiede il buffer più grande possibile (niente click, pad inservibile) |
 | `queue=<n>` | frame di scorta nella coda del worklet (default 3, limitato a 2-12). Ogni frame è un hop di latenza in più fra pad e suono (~21 ms) e un frame in più di tolleranza sui ritardi del worker |
+| `fftsize=<n>` | dimensione della FFT per esperimenti (default 8192; potenza di 2 fra 256 e 32768, altrimenti ignorato). Vale per tutta la sessione: per cambiarla si ricarica la pagina. La finestra di analisi aggiunge `fftSize` campioni di latenza (186 ms a 8192 e 44,1 kHz) e ogni hop è `fftSize/4` |
 | `noeffect` | esclude del tutto `customEffect`: niente scriptlet compilati sul thread audio, pan cablato al suo posto |
 | `nomerge` | esclude del tutto `customMerge.doIt()`: crossfade cablato al suo posto |
 | `norecord` | disattiva il modulo di registrazione e il suo worklet. Implicito nella situazione mobile |

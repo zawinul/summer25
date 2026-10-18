@@ -61,7 +61,7 @@ view = (function () {
 		console.log(...pars);
 	}
 
-	let loadPresetDiv, loadXWaveDiv, loadYWaveDiv;
+	let loadPresetDiv;
 
 	const blue = '#007bff', contourColor = '#e8590c';
 
@@ -141,41 +141,11 @@ view = (function () {
 				closeModals();
 			}
 		});
-		loadXWaveDiv = $('#modal-load-wave').detach();
-		loadYWaveDiv = loadXWaveDiv.clone();
-
-		let wmodals = { x: loadXWaveDiv, y: loadYWaveDiv };
-		for (let index in wmodals) {
-			let c = wmodals[index];
-			let wContainer = $('#select-wave', c);
-			for (let p of demoWaves) {
-				let { file, name } = p;
-				$(`<option value="${file}">${name}</option>`).appendTo(wContainer);
-			}
-			wContainer.val(null).on('change', async function () {
-				let file = $(this).val();
-				if (file) {
-					let url = file.replace('./', wavePrefix);
-					await model.loadWave(index, url);
-					closeModals();
-				}
-			});
-
-			wContainer.val(null);
-		}
-
-		$('#load-x-wave').on('click', function (evt) {
-			openModal(loadXWaveDiv, "Load X wave", null, "Close");
-		});
-		$('#load-y-wave').on('click', function (evt) {
-			openModal(loadYWaveDiv, "Load Y wave", null, "Close");
-		});
-
-		let wx = loadXWaveDiv.add('#top-drop-bar,.file-input.wx');
-		initDragAndDrop(wx, onDropFile, onDropFileContent, 'wavex');
-
-		let wy = loadYWaveDiv.add('#left-drop-bar,.file-input.wy');
-		initDragAndDrop(wy, onDropFile, onDropFileContent, 'wavey');
+		// sorgenti X e Y: pannelli e modale in source-view.js; il drop di un
+		// file sul pannello o sulla barra del pad carica un campione e basta
+		sourceView.init();
+		initWaveDrop($('#top-drop-bar,.file-input.wx'), 'x');
+		initWaveDrop($('#left-drop-bar,.file-input.wy'), 'y');
 
 		let p = loadPresetDiv.add('#preset-area');
 		initDragAndDrop(p, onDropFile, onDropFileContent, 'preset');
@@ -313,21 +283,27 @@ view = (function () {
 	async function onDropFileContent(file, bytes, params) {
 		closeModals();
 		spinnerOn();
-		if (params == 'wavex') {
-			await model.setWave('x', bytes, getFileName(file.name));
-		}
-		if (params == 'wavey') {
-			spinnerOn();
-			await model.setWave('y', bytes, getFileName(file.name));
-		}
-		if (params == 'preset') {
-			let ok = model.restoreBytes(bytes);
-			if (ok) {
-				showPresetName(getFileName(file.name));
-				mousepad.setMode('drag', true);
+		try {
+			if (params == 'wavex') {
+				await model.setWave('x', bytes, getFileName(file.name));
 			}
+			if (params == 'wavey') {
+				await model.setWave('y', bytes, getFileName(file.name));
+			}
+			if (params == 'preset') {
+				let ok = model.restoreBytes(bytes);
+				if (ok) {
+					showPresetName(getFileName(file.name));
+					mousepad.setMode('drag', true);
+				}
+			}
+		} catch (e) {
+			// tipicamente un file che decodeAudioData non sa leggere: la
+			// sorgente resta quella di prima
+			console.warn('drop fallito', e);
+		} finally {
+			spinnerOff();
 		}
-		spinnerOff();
 	}
 
 	function loadFile(acceptedExtensions = null) {
@@ -372,6 +348,12 @@ view = (function () {
 			// apri il file selector
 			input.click();
 		});
+	}
+
+	// drop di un file audio come campione del canale index ('x' | 'y'): pannelli,
+	// barre del pad e zona di drop della modale delle sorgenti
+	function initWaveDrop(div, index) {
+		initDragAndDrop(div, onDropFile, onDropFileContent, 'wave' + index);
 	}
 
 	function initDragAndDrop(div, onFile, onFileContent, params) {
@@ -647,8 +629,8 @@ view = (function () {
 			else if (c == '#')
 				$('.debug-panel').toggleClass('hidden');
 			else if (c == 'y' && evt.altKey) model.randomWave('y');
-			else if (c == 'x' && evt.shiftKey) openModal(loadXWaveDiv, "Load X wave", null, "Close");
-			else if (c == 'y' && evt.shiftKey) openModal(loadYWaveDiv, "Load Y wave", null, "Close");
+			else if (c == 'x' && evt.shiftKey) sourceView.open('x');
+			else if (c == 'y' && evt.shiftKey) sourceView.open('y');
 			else if (c == 'p' && evt.shiftKey) $('#load-preset').trigger('click')
 
 			else if (c == 'p' || c == ' ') togglePauseUI();
@@ -756,6 +738,8 @@ view = (function () {
 		setMeterSampleRate,
 		openModal,
 		closeModals,
+		loadFile,
+		initWaveDrop,
 		setRecordingIndicator,
 		buildTransportMirror,
 	};

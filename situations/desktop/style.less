@@ -694,6 +694,122 @@ button.padmode {
 	width: 450px;
 }
 
+// pannelli "X source" / "Y source" (v. source-view.js)
+.source-panel .name {
+	flex: 1;
+	text-align: left;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+// modale di scelta della sorgente (v. source-view.js)
+.source-modal {
+	width: 560px;
+	max-width: 90vw;
+	text-align: left;
+	font-size: 13px;
+
+	.sm-hint {
+		color: #666;
+		font-size: 12px;
+	}
+
+	.sm-current {
+		margin-bottom: 10px;
+	}
+
+	.sm-kinds {
+		display: flex;
+		gap: 8px;
+		margin-bottom: 12px;
+	}
+
+	.sm-kind {
+		flex: 1;
+		display: block;
+		border: 1px solid #ccc;
+		border-radius: 4px;
+		padding: 6px 8px;
+		cursor: pointer;
+
+		&:has(input:checked) {
+			border-color: #007bff;
+			background-color: #eef5ff;
+		}
+
+		.sm-hint {
+			display: block;
+			margin-top: 2px;
+		}
+	}
+
+	.sm-grid {
+		display: grid;
+		grid-template-columns: 100px 1fr;
+		gap: 8px 10px;
+		align-items: center;
+		margin-bottom: 8px;
+
+		>label {
+			color: #444;
+		}
+	}
+
+	.sm-library {
+		width: 100%;
+	}
+
+	.sm-url-row {
+		display: flex;
+		gap: 6px;
+
+		.sm-url {
+			flex: 1;
+			min-width: 0;
+		}
+	}
+
+	.sm-drop {
+		border: 2px dashed #aaa;
+		border-radius: 4px;
+		padding: 14px;
+		text-align: center;
+		color: #666;
+	}
+
+	.sm-options {
+		display: flex;
+		gap: 14px;
+
+		&.sm-modes {
+			flex-direction: column;
+			gap: 6px;
+
+			.sm-hint {
+				display: block;
+				margin-left: 22px;
+			}
+		}
+	}
+
+	.sm-seconds {
+		width: 60px;
+	}
+
+	.sm-apply-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.sm-error {
+		display: none;
+		margin-top: 10px;
+		color: #c62828;
+	}
+}
+
 //-------------------
 // :root {
 //     --kbd-bg: #f3f4f6;

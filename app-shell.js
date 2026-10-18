@@ -24,6 +24,8 @@
 		'param-store.js',
 		'midi-model.js',
 		'midi-view.js',
+		'audio-in.js',
+		'source-view.js',
 		'custom-merge-edit.js',
 		'code-editor.js',
 		'custom-effect-edit.js',
@@ -151,6 +153,16 @@
 		window.APP_FRAME_QUEUE = isFinite(q) && q >= 0 ? q : 0;
 		if (window.APP_FRAME_QUEUE)
 			log('diagnostica: coda frame forzata a ' + window.APP_FRAME_QUEUE + ' (?queue)');
+		// esperimenti ?fftsize=<n>: dimensione della FFT, potenza di 2 fra 256 e
+		// 32768. Si legge solo qui, prima di caricare model.js, che ne fa la
+		// costante fftSize per tutta la sessione (worker e worklet la ricevono
+		// con l'init): non si puo' cambiare senza ricaricare la pagina
+		const fs = parseInt(params.get('fftsize'), 10);
+		window.APP_FFT_SIZE = fs >= 256 && fs <= 32768 && (fs & (fs - 1)) == 0 ? fs : 0;
+		if (window.APP_FFT_SIZE)
+			log('esperimento: fftSize = ' + window.APP_FFT_SIZE + ' (?fftsize)');
+		else if (params.has('fftsize'))
+			log('?fftsize ignorato: serve una potenza di 2 fra 256 e 32768');
 
 		// ?norecord disattiva il modulo di registrazione (worklet incluso) e
 		// la sua finestrella: la situazione "mobile" lo implica sempre
