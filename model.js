@@ -52,6 +52,11 @@ model = (function () {
 
 	let masterGainNode;
 	let playbackStatsInterval;
+	// VU meter d'uscita: un AnalyserNode per canale dopo masterGainNode (cioe'
+	// quello che arriva davvero alla scheda audio), letti da view.js a ogni frame
+	let outSplitter;
+	let outAnalysers = [];
+	let outBuffer;
 
 	const jsonTerminator = '###\n';
 	const fileMagic = '%S25P';
@@ -125,6 +130,17 @@ model = (function () {
 				masterGainNode.connect(recorder.node, 0, RECORDER_INPUT);
 			masterGainNode.connect(audioContext.destination);
 
+			// VU meter: solo lettura, non tocca il percorso del segnale
+			outSplitter = audioContext.createChannelSplitter(2);
+			masterGainNode.connect(outSplitter);
+			outAnalysers = [0, 1].map(ch => {
+				let a = audioContext.createAnalyser();
+				a.fftSize = 2048;
+				outSplitter.connect(a, ch);
+				return a;
+			});
+			outBuffer = new Float32Array(outAnalysers[0].fftSize);
+
 		}
 		catch (e) {
 			log(e);
@@ -158,6 +174,11 @@ model = (function () {
 		if (masterGainNode) {
 			masterGainNode.disconnect();
 			masterGainNode = null;
+		}
+		if (outSplitter) {
+			outSplitter.disconnect();
+			outSplitter = null;
+			outAnalysers = [];
 		}
 		if (reverb) {
 			reverb.inputNode.disconnect();
@@ -243,6 +264,22 @@ model = (function () {
 	function setAmp(dB) {
 		let amp = dbToAmplitude(dB);
 		masterGainNode.gain.setTargetAtTime(amp, audioContext.currentTime, 0.01);
+	}
+
+	// picco di campione (lineare, 1 = 0 dBFS) degli ultimi ~40 ms per canale,
+	// [L, R]; zero se l'audio e' in pausa (l'analyser terrebbe l'ultimo blocco)
+	function getOutputPeaks() {
+		if (isSuspended || outAnalysers.length == 0)
+			return [0, 0];
+		return outAnalysers.map(a => {
+			a.getFloatTimeDomainData(outBuffer);
+			let peak = 0;
+			for (let i = 0; i < outBuffer.length; i++) {
+				let v = Math.abs(outBuffer[i]);
+				if (v > peak) peak = v;
+			}
+			return peak;
+		});
 	}
 
 	function togglePause() {
@@ -728,6 +765,7 @@ model = (function () {
 		cleanup,
 		togglePause,
 		setAmp,
+		getOutputPeaks,
 		sendAllParameters,
 		onMergeMixChange,
 		randomWave,

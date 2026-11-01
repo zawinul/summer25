@@ -77,6 +77,7 @@ view = (function () {
 		// il recorder esiste solo dopo initAudio()
 		syncCanvasBuffers();
 		setMeterSampleRate(audioContext.sampleRate);
+		initVuMeter();
 		// un merge e un effetto custom sono sempre in onda: riprendono l'ultimo
 		// scelto, o il preset neutro di libreria se non c'era nessuna scelta
 		// precedente (v. custom-merge-edit.js/custom-effect-edit.js applyDefault).
@@ -552,6 +553,133 @@ view = (function () {
 			ctx.lineTo(i + .5, ypos);
 		}
 		ctx.stroke();
+	}
+
+	// VU meter digitale dell'uscita (canvas #vu-meter sotto lo slider del
+	// volume, nella cornice .vu-box): picco di campione L/R da
+	// model.getOutputPeaks(), scala in dBFS da VU_MIN_DB a VU_MAX_DB a
+	// segmenti di VU_SEG_DB con lo 0 marcato, colori da banco (verde, giallo,
+	// arancio, rosso oltre lo 0) ma attenuati, peak hold e spia CLIP che resta
+	// accesa finche' non si clicca il meter
+	const VU_MIN_DB = -48, VU_MAX_DB = 6, VU_SEG_DB = 3;
+	const VU_FALL_DB_S = 24, VU_HOLD_MS = 1500, VU_HOLD_FALL_DB_S = 12;
+	const VU_LABELS = [-48, -36, -24, -12, -6, 0, 6];
+	const VU_CLIP_W = 30;
+	let vuFont;
+
+	function initVuMeter() {
+		let canvas = $('#vu-meter')[0];
+		if (!canvas)
+			return;
+		let level = [VU_MIN_DB, VU_MIN_DB];
+		let hold = [VU_MIN_DB, VU_MIN_DB];
+		let holdTime = [0, 0];
+		let clip = false;
+		let last = performance.now();
+		$(canvas).on('click', () => clip = false);
+		vuFont = '9px ' + getComputedStyle(document.body).getPropertyValue('--font-sans');
+
+		function frame(now) {
+			requestAnimationFrame(frame);
+			// display:none (mobile) o modale a tutto schermo: niente da disegnare
+			if (canvas.clientWidth == 0)
+				return;
+			let dt = Math.min((now - last) / 1000, .1);
+			last = now;
+			let peaks = model.getOutputPeaks();
+			for (let ch = 0; ch < 2; ch++) {
+				if (peaks[ch] >= 1)
+					clip = true;
+				let db = peaks[ch] > 0 ? 20 * Math.log10(peaks[ch]) : -Infinity;
+				// salita istantanea, discesa a velocita' costante
+				level[ch] = Math.max(db, level[ch] - VU_FALL_DB_S * dt, VU_MIN_DB);
+				if (level[ch] >= hold[ch]) {
+					hold[ch] = level[ch];
+					holdTime[ch] = now;
+				}
+				else if (now - holdTime[ch] > VU_HOLD_MS)
+					hold[ch] = Math.max(level[ch], hold[ch] - VU_HOLD_FALL_DB_S * dt);
+			}
+			drawVuMeter(canvas, level, hold, clip);
+		}
+		requestAnimationFrame(frame);
+	}
+
+	// colore del segmento che parte da db: acceso / spento
+	function vuColor(db, lit) {
+		if (!lit)
+			return '#dfe3e8';
+		if (db >= 0)
+			return '#e5484d';
+		if (db >= -3)
+			return '#f59532';
+		if (db >= -12)
+			return '#f2c94c';
+		return '#5bb974';
+	}
+
+	function drawVuMeter(canvas, level, hold, clip) {
+		let dpr = window.devicePixelRatio || 1;
+		let cw = canvas.clientWidth, ch = canvas.clientHeight;
+		if (canvas.width != Math.round(cw * dpr) || canvas.height != Math.round(ch * dpr)) {
+			canvas.width = Math.round(cw * dpr);
+			canvas.height = Math.round(ch * dpr);
+		}
+		let ctx = canvas.getContext('2d');
+		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		ctx.clearRect(0, 0, cw, ch);
+
+		const top = 1, barH = 7, gap = 4, segGap = 2;
+		let x0 = 12, x1 = cw - VU_CLIP_W - 8;
+		let xOf = db => x0 + (db - VU_MIN_DB) / (VU_MAX_DB - VU_MIN_DB) * (x1 - x0);
+		let nseg = Math.round((VU_MAX_DB - VU_MIN_DB) / VU_SEG_DB);
+		let segW = (x1 - x0) / nseg;
+
+		ctx.font = vuFont;
+		ctx.textBaseline = 'middle';
+		for (let c = 0; c < 2; c++) {
+			let y = top + c * (barH + gap);
+			ctx.fillStyle = '#9aa0a6';
+			ctx.textAlign = 'left';
+			ctx.fillText(c == 0 ? 'L' : 'R', 0, y + barH / 2 + .5);
+			// il segmento di peak hold e' quello che contiene hold[c]
+			let holdSeg = hold[c] > VU_MIN_DB ? Math.min(nseg - 1, Math.floor((hold[c] - VU_MIN_DB) / VU_SEG_DB)) : -1;
+			for (let i = 0; i < nseg; i++) {
+				let db = VU_MIN_DB + i * VU_SEG_DB;
+				ctx.fillStyle = vuColor(db, level[c] > db || i == holdSeg);
+				ctx.beginPath();
+				ctx.roundRect(x0 + i * segW, y, segW - segGap, barH, 2);
+				ctx.fill();
+			}
+		}
+
+		// scala: tacche sotto le barre, quella dello 0 piu' lunga e scura
+		let barsBottom = top + 2 * barH + gap;
+		let ty = barsBottom + 10;
+		ctx.textAlign = 'center';
+		for (let db of VU_LABELS) {
+			// le tacche cadono sull'inizio di un segmento: centrate nello spazio fra due
+			let x = Math.round(xOf(db) - segGap / 2) - .5;
+			let zero = db == 0;
+			ctx.fillStyle = zero ? '#333' : '#c4c9cf';
+			ctx.fillRect(x, barsBottom + 1, 1, zero ? 4 : 2);
+			ctx.fillStyle = zero ? '#333' : db > 0 ? '#e5484d' : '#8a9096';
+			ctx.font = (zero ? 'bold ' : '') + vuFont;
+			ctx.fillText(zero ? '0 dB' : db > 0 ? '+' + db : String(db), x, ty);
+		}
+
+		// spia CLIP, alta quanto le due barre
+		let cx = cw - VU_CLIP_W;
+		ctx.beginPath();
+		ctx.roundRect(cx + .5, top + .5, VU_CLIP_W - 1, barsBottom - top - 1, 4);
+		ctx.fillStyle = clip ? '#e5484d' : '#eef0f3';
+		ctx.fill();
+		ctx.strokeStyle = clip ? '#c9373c' : '#d3d7dc';
+		ctx.lineWidth = 1;
+		ctx.stroke();
+		ctx.fillStyle = clip ? '#fff' : '#b0b5bb';
+		ctx.font = 'bold ' + vuFont;
+		ctx.fillText('CLIP', cx + VU_CLIP_W / 2, top + (barsBottom - top) / 2 + .5);
 	}
 
 	function drawCountour(canvas, data, color) {
