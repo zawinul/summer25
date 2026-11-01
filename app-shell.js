@@ -40,6 +40,7 @@
 		desktop: {
 			html: 'situations/desktop/view.html',
 			css: [
+				'tokens.css',
 				'situations/desktop/style.css',
 				'data/help/help.css'
 			],
@@ -50,6 +51,7 @@
 			// drag pad + pausa + volume; mobile.js aggiunge la lista preset.
 			html: 'situations/desktop/view.html',
 			css: [
+				'tokens.css',
 				'situations/desktop/style.css',
 				'situations/mobile/style.css',
 				'data/help/help.css'

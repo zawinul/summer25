@@ -1,0 +1,105 @@
+/* Summer 25: i token del design system come variabili CSS, usati da
+   situations/desktop|mobile/style.less e data/help/help.less. Specchio del tokens.json del
+   design system "Summer 25" su claude.ai: un valore cambiato qui va cambiato
+   anche li'. Caricato per primo da app-shell.js in tutte le situazioni. */
+
+:root {
+
+	/* colori */
+	--ink:                    #333333;
+	--ink-strong:             #1a1a1a;
+	--ink-muted:              #666666;
+	--ink-hint:               #808080;
+	--surface:                #ffffff;
+	--surface-panel:          #f0f0f0;
+	--shoulder:               #f5f6f8;
+	--shoulder-edge:          #dde1e6;
+	--shoulder-shade:         rgba(30, 40, 60, 0.05);
+	--border-panel:           #aaaaaa;
+	--border-field:           #a0a0a0;
+	--accent:                 #007bff;
+	--accent-deep:            #0056b3;
+	--on-accent:              #ffffff;
+	--tint-selected:          #eef5ff;
+	--padmode:                #555555;
+	--padmode-border:         #404040;
+	--on-padmode:             #f0f0ff;
+	--pad-help:               #fffff0;
+	--pad-motion:             #fff0f0;
+	--pad-frame:              #000000;
+	--cursor:                 #a00000;
+	--cursor-trail:           #700000;
+	--contour:                #e8590c;
+	--meter-grid:             #dcdcdc;
+	--dropzone:               #ffffc0;
+	--dragover:               #ffff00;
+	--dragover-border:        #000080;
+	--kbd-bg:                 rgba(50, 50, 50, 0.5);
+	--kbd-border:             #b6bec6;
+	--scrim:                  rgba(0, 0, 0, 0.5);
+	--scrim-editor:           rgba(20, 20, 24, 0.62);
+	--success:                #2e7d32;
+	--danger:                 #c62828;
+	--warning:                #e65100;
+	--led-off:                #bbbbbb;
+	--led-blink:              #ffeb3b;
+	--learning:               #fff3cd;
+	--debug-pass:             #80d080;
+	--debug-bypass:           #e08080;
+	--console:                #222222;
+	--on-console:             #b9f6ca;
+	--editor-chrome:          #37474f;
+	--editor-chrome-2:        #546e7a;
+	--on-chrome:              #ffffff;
+	--editor-pane:            #eceff1;
+	--editor-pane-active:     #cfd8dc;
+	--editor-ink:             #263238;
+	--editor-muted:           #78909c;
+	--editor-bar:             #f5f5f5;
+	--dirty:                  #ffcc80;
+	--on-dirty:               #4e342e;
+	--script-init:            #f0fff0;
+	--script-process:         #fff0f0;
+	--error-bg:               #fff5f5;
+	--prompt-bg:              #fffde7;
+	--paper:                  #fbfbfa;
+	--paper-ink:              #2b2b28;
+	--paper-heading:          #1a1a17;
+	--paper-muted:            #6b6b66;
+	--paper-caption:          #83837c;
+	--paper-rule:             #c65a4a;
+	--paper-link:             #8a4034;
+	--paper-hairline:         #e6e6e0;
+	--paper-code-bg:          #f0f0e9;
+	--paper-code:             #a3402f;
+
+	/* ombre */
+	--shadow-container:       0 4px 15px rgba(0, 0, 0, 0.1);
+	--shadow-modal:           0 4px 20px rgba(0, 0, 0, 0.3);
+	--shadow-editor:          0 12px 48px rgba(0, 0, 0, 0.55);
+
+	/* spazi */
+	--space-2:                2px;
+	--space-4:                4px;
+	--space-6:                6px;
+	--space-8:                8px;
+	--space-10:               10px;
+	--space-12:               12px;
+	--space-20:               20px;
+	--space-30:               30px;
+
+	/* raggi */
+	--radius-2:               2px;
+	--radius-3:               3px;
+	--radius-4:               4px;
+	--radius-5:               5px;
+	--radius-8:               8px;
+	--radius-10:              10px;
+	--radius-round:           50%;
+
+	/* famiglie */
+	--font-sans:              -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+	--font-mono:              "Courier New", Courier, monospace;
+	--font-ui:                Arial, Helvetica, sans-serif;
+	--font-paper-mono:        ui-monospace, SFMono-Regular, Consolas, "Courier New", monospace;
+}

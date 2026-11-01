@@ -59,6 +59,7 @@ Presets auto-collect every `[par]` element, so adding a control changes the `.s2
 - IIFE module pattern, no ES modules: `mousepad = (function(){ … return {init, …} })()`. Globals are shared across files on purpose.
 - Identifiers and comments are bilingual IT/EN (`calcolaProfiloChiave`, `normalizzaFase`). Match the language already used in the file.
 - Each file defines its own `log()` that prefixes a tag (`'main'`, `'voc-osc'`, …). Use the local one.
+- Colors, shadows, radii and the mono/editor font stacks come from CSS custom properties in the root `tokens.css` (plain CSS, loaded first by `app-shell.js`), mirroring the "Summer 25" design system on claude.ai. Use `var(--token)` instead of a new literal when a token fits; add a token in both places. Canvas colors in `pad-view.js`/`view.js` are still literals.
 - CSS is authored in LESS (`situations/desktop/style.less`, `situations/mobile/style.less`, `data/help/help.less`) and the compiled `.css` is committed alongside it. Edit the `.less` and keep the `.css` in sync — do not edit the `.css` alone (there's no `lessc` in `node_modules`, so compile by hand).
 
 ## Repo

@@ -1,0 +1,18 @@
+<!-- Grana di carta per lo sfondo del pad (.panel in style.less): una piastrella
+     180x180 ripetuta. Si apre anche da sola nel browser per vederla.
+     Per regolarla:
+       baseFrequency  dimensione della grana (piu' alto = piu' fine)
+       numOctaves     livelli di dettaglio sovrapposti
+       feColorMatrix, ultima riga, 4a colonna: opacita' (.09) -->
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180">
+	<filter id="grana">
+		<!-- rumore di Perlin morbido; stitch fa combaciare i bordi della piastrella -->
+		<feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="3" stitchTiles="stitch"/>
+		<!-- R, G, B: colore fisso blu-ardesia; A: alpha del rumore x .09 -->
+		<feColorMatrix values="0 0 0 0 .12
+		                       0 0 0 0 .16
+		                       0 0 0 0 .26
+		                       0 0 0 .09 0"/>
+	</filter>
+	<rect width="100%" height="100%" filter="url(#grana)"/>
+</svg>
