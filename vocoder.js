@@ -420,7 +420,10 @@ function fillNextFrame(memory) {
 	if (mergedFrame.phaseDeviation)
 		mergedFrame.phaseDeviation[fftSize / 2] = 0;
 
-	simplifiedResynthesize(mergedFrame, memory);
+	// la continuita' di fase serve solo all'uscita del merge custom: con una
+	// sorgente sola, o con ?nomerge, lo spettro non e' passato da emit()
+	const inheritPhases = !noMerge && waveX != emptyWave && waveY != emptyWave;
+	simplifiedResynthesize(mergedFrame, memory, inheritPhases);
 
 	for (let i = 0; i < memory.length; i++)
 		memory[i] *= inparams.scale;

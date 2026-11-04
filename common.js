@@ -61,7 +61,11 @@ function initCommon(fftSize, overlap, sampleRate) {
 	const hopSize = windowSize / overlap;
 
 	let lastPhases = new Float32Array(fftSize / 2 + 1).fill(0);
-	const resetPhases = () => lastPhases.fill(0);
+	const lastMagnitudes = new Float32Array(fftSize / 2 + 1);
+	const resetPhases = () => {
+		lastPhases.fill(0);
+		lastMagnitudes.fill(0);
+	};
 
 	const binCenterFreqHz = i => i * freqPerBin;
 	let hopSizeSec = hopSize / sampleRate;
@@ -134,16 +138,65 @@ function initCommon(fftSize, overlap, sampleRate) {
 
 
 
-	function simplified_phaseVocoderToComplexSpectrum(magnitudes, phaseDeviation) {
+	/*
+		Continuita' di fase per i parziali che cambiano banda. lastPhases e' per
+		banda: un parziale che si sposta (es. un morph che fa scorrere le
+		frequenze) arriva in una banda con una fase che non c'entra nulla con la
+		sua, e i frame sovrapposti si cancellano a vicenda (buchi fino a -15 dB su
+		una sinusoide in glissando). Se la banda era quasi muta e una vicina era
+		ben piu' forte, il parziale viene da li': la banda riparte dalla fase
+		della vicina invece che dalla propria.
+
+		Il termine PI * (source - k) allinea le fasi al centro del frame, dove la
+		finestra pesa di piu': al campione N/2 la sinusoide della banda k ha
+		ruotato di PI * k, quindi due bande adiacenti sono in opposizione.
+
+		Vale solo per i frame del merge, dove emit() concentra ogni parziale in
+		poche bande. Su uno spettro analizzato e non toccato legherebbe fra loro
+		le bande del lobo di ogni parziale fermo, e il livello salirebbe di
+		2-5 dB: per questo inheritPhases e' un'opzione del chiamante.
+
+		L'idea di legare la fase di una banda a quella del picco vicino viene dal
+		phase locking di J. Laroche, M. Dolson, "Improved phase vocoder time-scale
+		modification of audio", IEEE Trans. Speech and Audio Processing 7(3), 1999.
+	*/
+	const PHASE_INHERIT_RADIUS = 3;		// in bande
+	const PHASE_INHERIT_RATIO = 4;		// quanto la vicina deve superare la banda stessa
+	const newPhases = new Float32Array(fftSize / 2 + 1);
+
+	function phaseSourceBand(k) {
+		const from = Math.max(0, k - PHASE_INHERIT_RADIUS);
+		const to = Math.min(lastMagnitudes.length - 1, k + PHASE_INHERIT_RADIUS);
+		let source = k;
+		let strongest = lastMagnitudes[k] * PHASE_INHERIT_RATIO;
+		for (let j = from; j <= to; j++) {
+			if (j != k && lastMagnitudes[j] > strongest) {
+				strongest = lastMagnitudes[j];
+				source = j;
+			}
+		}
+		return source;
+	}
+
+	function simplified_phaseVocoderToComplexSpectrum(magnitudes, phaseDeviation, inheritPhases) {
 
 		const complexSpectrum = resynthComplexSpectrum;
 
 		for (let k = 0; k < magnitudes.length; k++) {
-
-			let ph = normalize(lastPhases[k] + faseAttesa[k] + phaseDeviation[k]);
-			lastPhases[k] = ph;
+			const source = inheritPhases && magnitudes[k] > 0 ? phaseSourceBand(k) : k;
+			const startPhase = lastPhases[source] + Math.PI * (source - k);
+			const ph = normalize(startPhase + faseAttesa[k] + phaseDeviation[k]);
+			newPhases[k] = ph;
 			complexSpectrum[2 * k] = magnitudes[k] * Math.cos(ph);
 			complexSpectrum[2 * k + 1] = magnitudes[k] * Math.sin(ph);
+		}
+
+		// fuori dal ciclo: ogni banda deve leggere le fasi del frame precedente,
+		// non quelle gia' aggiornate. Una banda muta tiene la sua ultima fase
+		for (let k = 0; k < magnitudes.length; k++) {
+			if (magnitudes[k] > 0 || !inheritPhases)
+				lastPhases[k] = newPhases[k];
+			lastMagnitudes[k] = magnitudes[k];
 		}
 
 		return complexSpectrum;
@@ -248,9 +301,9 @@ function initCommon(fftSize, overlap, sampleRate) {
 	}
 
 
-	function simplifiedResynthesize(frame, outArea) {
+	function simplifiedResynthesize(frame, outArea, inheritPhases) {
 		const { magnitudes, phaseDeviation } = frame;
-		let complexSpectrum = simplified_phaseVocoderToComplexSpectrum(magnitudes, phaseDeviation);
+		let complexSpectrum = simplified_phaseVocoderToComplexSpectrum(magnitudes, phaseDeviation, inheritPhases);
 		fft.completeSpectrum(complexSpectrum);
 
 		const timeDomainFrame = resynthTimeDomainFrame;

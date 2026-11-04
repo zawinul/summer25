@@ -108,3 +108,282 @@ const envelopeX = contour(sx, res);
 contourDisplay.x = envelopeX;
 for (let i = 0; i < nbands; i++)
 	emit(sy[i].f, sy[i].a * envelopeX(sy[i].f));
+
+#trasporto:init
+// niente da fare
+
+#trasporto:onChange
+// niente da fare
+
+#trasporto:process
+// Riferimento: T. Henderson, J. Solomon, "Audio Transport: A Generalized
+// Portamento via Optimal Transport", Proc. DAFx-19, Birmingham, 2019.
+// Qui solo il nucleo del metodo: trasporto ottimo 1D fra le ampiezze dei due
+// spettri, frame per frame, senza la segmentazione attorno ai picchi.
+//
+// TRASPORTO SPETTRALE
+// Immagina i due spettri come due mucchi di sabbia disposti lungo l'asse delle
+// frequenze. Invece di far svanire il mucchio X mentre appare il mucchio Y
+// (crossfade), spostiamo la sabbia di X fino a darle la forma di Y.
+// mix dice a che punto del viaggio siamo: 0 = tutta in X, 1 = tutta in Y.
+
+// 1. Ampiezza totale di ogni spettro. Si parte da 1 per saltare la banda 0 (DC)
+let totaleX = 0, totaleY = 0;
+for (let banda = 1; banda < nbands; banda++) {
+	totaleX += sx[banda].a;
+	totaleY += sy[banda].a;
+}
+
+// se uno dei due spettri e' silenzioso non c'e' niente da spostare
+if (totaleX > 0 && totaleY > 0) {
+	// il livello d'uscita passa gradualmente da quello di X a quello di Y
+	const livelloUscita = lerp(totaleX, totaleY, mix);
+
+	// 2. Due cursori scorrono gli spettri dai gravi agli acuti. Ogni banda ha una
+	// quota pari alla sua parte dell'ampiezza totale: le quote di ogni spettro
+	// sommano a 1, cosi' spettri di livello diverso restano confrontabili
+	let bandaX = 1, bandaY = 1;
+	let restoX = sx[bandaX].a / totaleX;	// quota di bandaX non ancora abbinata
+	let restoY = sy[bandaY].a / totaleY;	// quota di bandaY non ancora abbinata
+
+	while (bandaX < nbands && bandaY < nbands) {
+		// 3. Abbiniamo la quota piu' grande disponibile in entrambe le bande
+		const quota = Math.min(restoX, restoY);
+
+		// 4. Questa quota viaggia dalla frequenza di X a quella di Y. Interpolando
+		// i logaritmi, a mix 0.5 si ottiene la meta' musicale del percorso:
+		// fra 220 e 311 Hz si cade su 261 Hz, non su 265,5 Hz
+		const freqX = sx[bandaX].f;
+		const freqY = sy[bandaY].f;
+		if (quota > 0 && freqX > 0 && freqY > 0) {
+			const freqIntermedia = Math.exp(lerp(Math.log(freqX), Math.log(freqY), mix));
+			emit(freqIntermedia, quota * livelloUscita);
+		}
+
+		// 5. Togliamo la quota abbinata. La banda che si e' esaurita passa alla
+		// successiva, mentre l'altra resta ferma con il suo residuo
+		restoX -= quota;
+		restoY -= quota;
+		const SOGLIA_ZERO = 1e-12;	// assorbe gli errori di arrotondamento
+		if (restoX <= SOGLIA_ZERO && ++bandaX < nbands)
+			restoX = sx[bandaX].a / totaleX;
+		if (restoY <= SOGLIA_ZERO && ++bandaY < nbands)
+			restoY = sy[bandaY].a / totaleY;
+	}
+}
+
+#timbro e pitch:init
+// p1: 0 = il timbro arriva prima del pitch, 1 = il pitch arriva prima del timbro
+paramNames.p1 = 'anticipo pitch';
+// p2: quanto l'inviluppo segue da vicino lo spettro
+paramNames.p2 = 'dettaglio';
+// p3: 0 = i parziali restano al loro posto e si muove solo il timbro, da 0.5 in su
+// il pitch segue tutto l'intervallo misurato (0.5 e' il default dei cursori)
+paramNames.p3 = 'segui pitch';
+
+// griglia dell'inviluppo, equispaziata in log(f): un punto ogni mezzo tono circa
+mem.PUNTI = 256;
+mem.lnMin = Math.log(20);
+mem.lnPasso = (Math.log(sampleRate / 2) - mem.lnMin) / (mem.PUNTI - 1);
+mem.invX = new Float32Array(mem.PUNTI);
+mem.invY = new Float32Array(mem.PUNTI);
+mem.invMorph = new Float32Array(mem.PUNTI);
+
+// griglia per misurare l'intervallo fra X e Y: un punto ogni quarto di tono
+// da 60 a 4000 Hz, spostamenti fino a due ottave
+mem.PASSO_SEMITONI = .25;
+mem.MAX_SPOSTAMENTO = 96;
+mem.keyMin = hzToKey(60);
+mem.PUNTI_PITCH = Math.ceil((hzToKey(4000) - mem.keyMin) / mem.PASSO_SEMITONI);
+mem.fineX = new Float32Array(mem.PUNTI_PITCH);
+mem.fineY = new Float32Array(mem.PUNTI_PITCH);
+mem.correlazione = new Float32Array(2 * mem.MAX_SPOSTAMENTO + 1);
+mem.bersaglio = 0;		// intervallo da X a Y in vigore, in semitoni
+mem.semitoni = 0;		// lo stesso intervallo, con il portamento
+mem.ISTERESI = 1.5;	// quanto un nuovo intervallo deve battere quello in vigore
+mem.PORTAMENTO = .08;	// frazione di strada percorsa a ogni frame
+
+// valore dell'inviluppo sulla griglia, interpolato alla frequenza hz
+mem.leggiInviluppo = (inviluppo, hz) => {
+	const pos = clamp((Math.log(Math.max(hz, 1)) - mem.lnMin) / mem.lnPasso, 0, mem.PUNTI - 1);
+	const punto = Math.min(Math.floor(pos), mem.PUNTI - 2);
+	return lerp(inviluppo[punto], inviluppo[punto + 1], pos - punto);
+};
+
+// spettro senza inviluppo, proiettato sulla griglia in semitoni
+mem.proiettaFine = (spettro, inviluppo, soglia, griglia) => {
+	griglia.fill(0);
+	for (let i = 1; i < nbands; i++) {
+		const hz = spettro[i].f;
+		if (!(hz > 60 && hz < 4000))
+			continue;
+		const e = mem.leggiInviluppo(inviluppo, hz);
+		if (e > soglia) {
+			const pos = Math.round((hzToKey(hz) - mem.keyMin) / mem.PASSO_SEMITONI);
+			if (pos < griglia.length)
+				griglia[pos] += spettro[i].a / e;
+		}
+	}
+};
+
+// In scala logaritmica due serie armoniche sono la stessa figura spostata:
+// la correlazione trova lo spostamento senza dover stimare f0.
+// V. J. C. Brown, "Musical fundamental frequency tracking using a pattern
+// recognition method", J. Acoust. Soc. Am. 92(3), 1992
+mem.misuraIntervallo = () => {
+	const { fineX, fineY, correlazione, MAX_SPOSTAMENTO, PUNTI_PITCH, PASSO_SEMITONI } = mem;
+	let migliore = MAX_SPOSTAMENTO;
+	for (let s = -MAX_SPOSTAMENTO; s <= MAX_SPOSTAMENTO; s++) {
+		let somma = 0;
+		const da = Math.max(0, -s), a = Math.min(PUNTI_PITCH, PUNTI_PITCH - s);
+		for (let g = da; g < a; g++)
+			somma += fineX[g] * fineY[g + s];
+		correlazione[s + MAX_SPOSTAMENTO] = somma;
+		if (somma > correlazione[migliore])
+			migliore = s + MAX_SPOSTAMENTO;
+	}
+	// interpolazione parabolica: il picco cade quasi mai esattamente su un punto
+	let fraz = 0;
+	if (migliore > 0 && migliore < correlazione.length - 1) {
+		const prima = correlazione[migliore - 1], picco = correlazione[migliore], dopo = correlazione[migliore + 1];
+		const curva = prima - 2 * picco + dopo;
+		if (curva < 0)
+			fraz = .5 * (prima - dopo) / curva;
+	}
+	// con suoni polifonici o inarmonici il massimo salta da un frame all'altro: si
+	// cambia intervallo solo se il nuovo batte nettamente quello in vigore
+	const attuale = clamp(Math.round(mem.bersaglio / PASSO_SEMITONI) + MAX_SPOSTAMENTO, 0, correlazione.length - 1);
+	if (correlazione[migliore] > correlazione[attuale] * mem.ISTERESI)
+		mem.bersaglio = (migliore - MAX_SPOSTAMENTO + fraz) * PASSO_SEMITONI;
+};
+
+// media mobile triangolare sull'inviluppo, dosata da quanto (0..1)
+mem.lisciato = new Float32Array(mem.PUNTI);
+mem.liscia = (inviluppo, quanto) => {
+	const RAGGIO = 4;
+	for (let g = 0; g < mem.PUNTI; g++) {
+		let somma = 0, pesi = 0;
+		for (let d = -RAGGIO; d <= RAGGIO; d++) {
+			if (g + d < 0 || g + d >= mem.PUNTI)
+				continue;
+			const peso = RAGGIO + 1 - Math.abs(d);
+			somma += inviluppo[g + d] * peso;
+			pesi += peso;
+		}
+		mem.lisciato[g] = somma / pesi;
+	}
+	for (let g = 0; g < mem.PUNTI; g++)
+		inviluppo[g] = lerp(inviluppo[g], mem.lisciato[g], quanto);
+};
+
+// Trasporto ottimo 1D fra due inviluppi: abbina le quote dai gravi agli acuti e
+// chiama abbina(i, j, quota) per ogni coppia. V. il preset trasporto
+mem.trasporta = (massaA, totaleA, massaB, totaleB, abbina) => {
+	const n = massaA.length;
+	let i = 0, j = 0;
+	let restoA = massaA[0] / totaleA, restoB = massaB[0] / totaleB;
+	while (i < n && j < n) {
+		const quota = Math.min(restoA, restoB);
+		if (quota > 0)
+			abbina(i, j, quota);
+		restoA -= quota;
+		restoB -= quota;
+		if (restoA <= 1e-12 && ++i < n)
+			restoA = massaA[i] / totaleA;
+		if (restoB <= 1e-12 && ++j < n)
+			restoB = massaB[j] / totaleB;
+	}
+};
+
+#timbro e pitch:onChange
+// niente da fare
+
+#timbro e pitch:process
+// TIMBRO E PITCH SEPARATI
+// Ogni spettro viene diviso in due: l'inviluppo (il timbro, con le sue formanti)
+// e la serie dei parziali (il pitch). Le due parti si trasformano ognuna a modo
+// suo: le formanti scorrono da X a Y con il trasporto, i parziali si spostano in
+// blocco dell'intervallo misurato fra le due sorgenti. Poi si ricompongono.
+//
+// Riferimenti:
+// M. Slaney, M. Covell, B. Lassiter, "Automatic audio morphing", Proc. IEEE
+// ICASSP, 1996: morph separato di inviluppo e pitch.
+// T. Henderson, J. Solomon, "Audio Transport: A Generalized Portamento via
+// Optimal Transport", Proc. DAFx-19, 2019: trasporto ottimo fra spettri.
+//
+const { PUNTI, lnMin, lnPasso, invX, invY, invMorph, leggiInviluppo } = mem;
+
+// p1 anticipa il pitch o il timbro, restando a 0 e 1 agli estremi del mix
+const anticipo = Math.pow(4, p1 * 2 - 1);
+const mixPitch = Math.pow(mix, 1 / anticipo);
+const mixTimbro = Math.pow(mix, anticipo);
+
+// 1. Inviluppi sulla griglia comune
+const dettaglio = lerp(.1, .4, p2);
+const contornoX = contour(sx, dettaglio);
+const contornoY = contour(sy, dettaglio);
+let totInvX = 0, totInvY = 0, piccoX = 0, piccoY = 0;
+for (let g = 0; g < PUNTI; g++) {
+	const hz = Math.exp(lnMin + g * lnPasso);
+	invX[g] = contornoX(hz);
+	invY[g] = contornoY(hz);
+	totInvX += invX[g];
+	totInvY += invY[g];
+	piccoX = Math.max(piccoX, invX[g]);
+	piccoY = Math.max(piccoY, invY[g]);
+}
+
+// uno spettro muto non ha forma da trasportare: si resta sul crossfade
+if (!(totInvX > 0 && totInvY > 0)) {
+	for (let i = 0; i < nbands; i++) {
+		emit(sx[i].f, sx[i].a * (1 - mix));
+		emit(sy[i].f, sy[i].a * mix);
+	}
+	return;
+}
+
+contourDisplay.x = contornoX;
+contourDisplay.y = contornoY;
+contourDisplay.m = hz => leggiInviluppo(invMorph, hz);
+
+// 2. Morph degli inviluppi: le formanti scorrono invece di dissolversi
+invMorph.fill(0);
+const livelloInv = lerp(totInvX, totInvY, mixTimbro);
+mem.trasporta(invX, totInvX, invY, totInvY, (gx, gy, quota) => {
+	const pos = lerp(gx, gy, mixTimbro);
+	const punto = Math.min(Math.floor(pos), PUNTI - 2);
+	const peso = pos - punto;
+	invMorph[punto] += quota * livelloInv * (1 - peso);
+	invMorph[punto + 1] += quota * livelloInv * peso;
+});
+
+// il deposito sulla griglia lascia delle increspature: a meta' strada si lisciano,
+// agli estremi no, perche' a mix 0 e 1 l'inviluppo deve restare quello originale
+mem.liscia(invMorph, 4 * mixTimbro * (1 - mixTimbro));
+
+// 3. Intervallo fra X e Y, misurato sugli spettri senza inviluppo
+const sogliaX = piccoX * 1e-3, sogliaY = piccoY * 1e-3;
+mem.proiettaFine(sx, invX, sogliaX, mem.fineX);
+mem.proiettaFine(sy, invY, sogliaY, mem.fineY);
+mem.misuraIntervallo();
+mem.semitoni = lerp(mem.semitoni, mem.bersaglio, mem.PORTAMENTO);
+
+// 4. Le due serie si spostano rigidamente verso lo stesso punto, cosi' i parziali
+// coincidono invece di affiancarsi, e prendono l'inviluppo morfato
+// Con p3 sotto 0.5 lo spostamento si riduce: le due serie non coincidono piu' e
+// a meta' mix si sentono entrambe, ognuna con l'inviluppo morfato
+const intervallo = mem.semitoni * clamp(p3 * 2, 0, 1);
+const rapportoX = Math.pow(2, intervallo * mixPitch / 12);
+const rapportoY = Math.pow(2, intervallo * (mixPitch - 1) / 12);
+for (let i = 1; i < nbands; i++) {
+	const hzX = sx[i].f, hzY = sy[i].f;
+	const envX = leggiInviluppo(invX, hzX), envY = leggiInviluppo(invY, hzY);
+	if (envX > sogliaX) {
+		const hz = hzX * rapportoX;
+		emit(hz, (1 - mixPitch) * sx[i].a / envX * leggiInviluppo(invMorph, hz));
+	}
+	if (envY > sogliaY) {
+		const hz = hzY * rapportoY;
+		emit(hz, mixPitch * sy[i].a / envY * leggiInviluppo(invMorph, hz));
+	}
+}
