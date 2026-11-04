@@ -394,6 +394,16 @@ for (let i = 1; i < nbands; i++) {
 paramNames.p1 = 'quota tonale';
 // p2: livello della parte di rumore. 0.5 = originale, 0 = solo parziali
 paramNames.p2 = 'rumore';
+// p3: quale zona dello spettro cambia prima. 0 = gli acuti, 1 = i gravi,
+// 0.5 = tutte insieme
+paramNames.p3 = 'anticipo gravi';
+
+// Il fronte del mix attraversa le frequenze fra questi due limiti, in Hz
+mem.LOG_GRAVE = Math.log(50);
+mem.LOG_ACUTO = Math.log(8000);
+// Forza del fronte con p3 agli estremi. La transizione occupa 1 / (1 + forza)
+// della fascia: con 4 circa un'ottava e mezza
+mem.FORZA_FRONTE = 4;
 
 // Ampiezza della fascia usata per stimare il fondo attorno a un picco, in bande
 mem.RAGGIO_FONDO = 32;
@@ -501,10 +511,21 @@ mem.fiducia += (fiduciaVoluta - mem.fiducia) * VELOCITA_FIDUCIA;
 // la fiducia arriva in ritardo: se ora una sorgente non ha parziali non si trasporta
 const fiducia = totaleX > 0 && totaleY > 0 ? mem.fiducia : 0;
 
-// 3. Parziali: trasporto ottimo, come nel preset trasporto ma senza il rumore
+// 3. Mix locale: ogni zona dello spettro ha il suo mix. Un fronte attraversa le
+// frequenze mentre mix va da 0 a 1: la zona che ritarda resta ferma finche' il
+// fronte non la raggiunge. Con mix a 0 e a 1 il valore e' 0 e 1 ovunque, quindi
+// gli estremi restano X e Y; con p3 = 0.5 la forza e' 0 e vale mix ovunque
+const direzioneFronte = p3 * 2 - 1;	// -1 prima gli acuti, 1 prima i gravi
+const forzaFronte = Math.abs(direzioneFronte) * mem.FORZA_FRONTE;
+const mixLocale = logHz => {
+	const altezza = clamp((logHz - mem.LOG_GRAVE) / (mem.LOG_ACUTO - mem.LOG_GRAVE), 0, 1);
+	const ritardo = direzioneFronte > 0 ? altezza : 1 - altezza;
+	return clamp(mix * (1 + forzaFronte) - forzaFronte * ritardo, 0, 1);
+};
+
+// 4. Parziali: trasporto ottimo, come nel preset trasporto ma senza il rumore
 // a fare da zavorra fra un parziale e l'altro
 if (fiducia > 0) {
-	const livelloUscita = lerp(totaleX, totaleY, mix) * fiducia;
 	let bandaX = 1, bandaY = 1;
 	let restoX = tonaleX[1] / totaleX;
 	let restoY = tonaleY[1] / totaleY;
@@ -512,8 +533,14 @@ if (fiducia > 0) {
 		const quota = Math.min(restoX, restoY);
 		const freqX = sx[bandaX].f;
 		const freqY = sy[bandaY].f;
-		if (quota > 0 && freqX > 0 && freqY > 0)
-			emit(Math.exp(lerp(Math.log(freqX), Math.log(freqY), mix)), quota * livelloUscita);
+		if (quota > 0 && freqX > 0 && freqY > 0) {
+			const logX = Math.log(freqX);
+			const logY = Math.log(freqY);
+			// il mix si legge a meta' del viaggio, che non dipende da mix: una
+			// quota non cambia zona mentre si sposta
+			const mixQui = mixLocale((logX + logY) / 2);
+			emit(Math.exp(lerp(logX, logY, mixQui)), quota * (lerp(totaleX, totaleY, mixQui) * fiducia));
+		}
 		restoX -= quota;
 		restoY -= quota;
 		const SOGLIA_ZERO = 1e-12;	// assorbe gli errori di arrotondamento
@@ -524,7 +551,7 @@ if (fiducia > 0) {
 	}
 }
 
-// 4. Rumore, piu' i parziali che non si e' potuto trasportare: crossfade.
+// 5. Rumore, piu' i parziali che non si e' potuto trasportare: crossfade.
 // Le ampiezze emesse nella stessa banda si sommano, quindi il risultato e' un
 // rumore solo, con lo spettro intermedio, e non due rumori sovrapposti
 const livelloRumore = p2 * 2;
@@ -532,6 +559,7 @@ const crossfadeTonale = 1 - fiducia;
 for (let banda = 0; banda < nbands; banda++) {
 	const ampiezzaX = rumoreX[banda] * livelloRumore + tonaleX[banda] * crossfadeTonale;
 	const ampiezzaY = rumoreY[banda] * livelloRumore + tonaleY[banda] * crossfadeTonale;
-	emit(sx[banda].f, ampiezzaX * (1 - mix));
-	emit(sy[banda].f, ampiezzaY * mix);
+	const mixQui = mixLocale(Math.log(bandToHz(banda)));
+	emit(sx[banda].f, ampiezzaX * (1 - mixQui));
+	emit(sy[banda].f, ampiezzaY * mixQui);
 }
