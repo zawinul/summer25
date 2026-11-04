@@ -387,3 +387,151 @@ for (let i = 1; i < nbands; i++) {
 		emit(hz, mixPitch * sy[i].a / envY * leggiInviluppo(invMorph, hz));
 	}
 }
+
+#tonale e rumore:init
+// p1: quanto e' facile essere considerati parziali. Basso = solo i picchi netti,
+// alto = anche quelli deboli (al massimo si avvicina al preset trasporto)
+paramNames.p1 = 'quota tonale';
+// p2: livello della parte di rumore. 0.5 = originale, 0 = solo parziali
+paramNames.p2 = 'rumore';
+
+// Ampiezza della fascia usata per stimare il fondo attorno a un picco, in bande
+mem.RAGGIO_FONDO = 32;
+// Bande attribuite al picco per lato: il lobo principale della finestra
+mem.RAGGIO_PICCO = 2;
+// Sotto la soglia di sporgenza il picco e' rumore, sopra la soglia di questi dB
+// e' tutto parziale: in mezzo sfuma, cosi' un picco al limite non lampeggia
+mem.SFUMATURA_DB = 6;
+
+// Fiducia nel trasporto, v. process. Parte da 0 e si muove gradualmente
+mem.fiducia = 0;
+
+// Divide lo spettro nelle due parti: tonale[i] + rumore[i] = spettro[i].a
+// Un parziale si riconosce perche' sporge dal fondo che ha intorno. Il fondo e'
+// la media dei logaritmi delle ampiezze: a differenza della media semplice, i
+// picchi stessi lo alzano poco. Il rumore ha picchi casuali che sporgono di
+// circa 10 dB, quindi la soglia utile sta qualche dB sopra.
+// Non si usa la stabilita' nel tempo: a posizione ferma il frame si ripete
+// uguale e anche il rumore sembrerebbe stabile.
+mem.separa = function (spettro, tonale, rumore, sogliaDb) {
+	const bande = spettro.length;
+	const DB_PER_NEPER = 20 / Math.LN10;
+	const MINIMO = 1e-9;	// evita log(0) sulle bande mute
+
+	// somme cumulate dei logaritmi: il fondo di una fascia costa due letture
+	const cumulata = mem.cumulata;
+	cumulata[0] = 0;
+	for (let i = 0; i < bande; i++)
+		cumulata[i + 1] = cumulata[i] + Math.log(spettro[i].a + MINIMO);
+
+	tonale.fill(0);	// qui dentro, per ora, il peso tonale di ogni banda
+	for (let i = 2; i < bande - 2; i++) {
+		const a = spettro[i].a;
+		if (a <= spettro[i - 1].a || a < spettro[i + 1].a)
+			continue;	// non e' un massimo locale
+		const da = Math.max(0, i - mem.RAGGIO_FONDO);
+		const fino = Math.min(bande, i + mem.RAGGIO_FONDO + 1);
+		const fondo = (cumulata[fino] - cumulata[da]) / (fino - da);
+		const sporgenzaDb = (Math.log(a + MINIMO) - fondo) * DB_PER_NEPER;
+		const peso = clamp((sporgenzaDb - sogliaDb) / mem.SFUMATURA_DB, 0, 1);
+		if (peso <= 0)
+			continue;
+		const fine = Math.min(bande - 1, i + mem.RAGGIO_PICCO);
+		for (let j = Math.max(1, i - mem.RAGGIO_PICCO); j <= fine; j++)
+			if (peso > tonale[j])
+				tonale[j] = peso;
+	}
+
+	let energia = 0, energiaTonale = 0, totaleTonale = 0;
+	for (let i = 1; i < bande; i++) {
+		const a = spettro[i].a;
+		rumore[i] = a * (1 - tonale[i]);
+		tonale[i] *= a;
+		energia += a * a;
+		energiaTonale += tonale[i] * tonale[i];
+		totaleTonale += tonale[i];
+	}
+	rumore[0] = spettro[0].a;
+	return { totaleTonale, quotaTonale: energia > 0 ? energiaTonale / energia : 0 };
+};
+
+#tonale e rumore:onChange
+// niente da fare
+
+#tonale e rumore:process
+// PARZIALI E RUMORE SEPARATI
+// Il preset trasporto sposta tutta l'energia dello spettro, rumore compreso: il
+// rumore fa da zavorra e i parziali si spezzano in grappoli. Qui ogni spettro
+// viene diviso in una parte tonale e una di rumore. I parziali viaggiano con il
+// trasporto, il rumore passa da X a Y con un crossfade.
+//
+// Riferimenti:
+// X. Serra, J. Smith, "Spectral Modeling Synthesis: A Sound Analysis/Synthesis
+// System Based on a Deterministic plus Stochastic Decomposition", Computer Music
+// Journal 14(4), 1990: la divisione in parte tonale e parte di rumore.
+// T. Henderson, J. Solomon, "Audio Transport: A Generalized Portamento via
+// Optimal Transport", Proc. DAFx-19, 2019: trasporto ottimo fra spettri.
+//
+// i buffer dipendono da nbands
+if (!mem.tonaleX || mem.tonaleX.length != nbands) {
+	mem.tonaleX = new Float64Array(nbands);
+	mem.tonaleY = new Float64Array(nbands);
+	mem.rumoreX = new Float64Array(nbands);
+	mem.rumoreY = new Float64Array(nbands);
+	mem.cumulata = new Float64Array(nbands + 1);
+}
+const { tonaleX, tonaleY, rumoreX, rumoreY } = mem;
+
+// 1. Separazione. Soglia di sporgenza: p1 = 0.5 -> 15 dB
+const sogliaDb = lerp(30, 0, p1);
+const parteX = mem.separa(sx, tonaleX, rumoreX, sogliaDb);
+const parteY = mem.separa(sy, tonaleY, rumoreY, sogliaDb);
+const totaleX = parteX.totaleTonale;
+const totaleY = parteY.totaleTonale;
+
+// 2. Quanto ha senso trasportare. Se una sorgente non ha parziali non c'e' una
+// destinazione credibile: tutta l'energia dell'altra finirebbe su qualche picco
+// casuale. La fiducia sale con la quota di energia tonale della sorgente meno
+// tonale, e i parziali che restano fuori vanno in crossfade. Si muove in qualche
+// frame, altrimenti ogni pausa o consonante farebbe saltare i parziali
+const QUOTA_PIENA = .1;	// da qui in su, fiducia piena
+const VELOCITA_FIDUCIA = .3;
+const fiduciaVoluta = clamp(Math.min(parteX.quotaTonale, parteY.quotaTonale) / QUOTA_PIENA, 0, 1);
+mem.fiducia += (fiduciaVoluta - mem.fiducia) * VELOCITA_FIDUCIA;
+// la fiducia arriva in ritardo: se ora una sorgente non ha parziali non si trasporta
+const fiducia = totaleX > 0 && totaleY > 0 ? mem.fiducia : 0;
+
+// 3. Parziali: trasporto ottimo, come nel preset trasporto ma senza il rumore
+// a fare da zavorra fra un parziale e l'altro
+if (fiducia > 0) {
+	const livelloUscita = lerp(totaleX, totaleY, mix) * fiducia;
+	let bandaX = 1, bandaY = 1;
+	let restoX = tonaleX[1] / totaleX;
+	let restoY = tonaleY[1] / totaleY;
+	while (bandaX < nbands && bandaY < nbands) {
+		const quota = Math.min(restoX, restoY);
+		const freqX = sx[bandaX].f;
+		const freqY = sy[bandaY].f;
+		if (quota > 0 && freqX > 0 && freqY > 0)
+			emit(Math.exp(lerp(Math.log(freqX), Math.log(freqY), mix)), quota * livelloUscita);
+		restoX -= quota;
+		restoY -= quota;
+		const SOGLIA_ZERO = 1e-12;	// assorbe gli errori di arrotondamento
+		if (restoX <= SOGLIA_ZERO && ++bandaX < nbands)
+			restoX = tonaleX[bandaX] / totaleX;
+		if (restoY <= SOGLIA_ZERO && ++bandaY < nbands)
+			restoY = tonaleY[bandaY] / totaleY;
+	}
+}
+
+// 4. Rumore, piu' i parziali che non si e' potuto trasportare: crossfade.
+// Le ampiezze emesse nella stessa banda si sommano, quindi il risultato e' un
+// rumore solo, con lo spettro intermedio, e non due rumori sovrapposti
+const livelloRumore = p2 * 2;
+const crossfadeTonale = 1 - fiducia;
+for (let banda = 0; banda < nbands; banda++) {
+	const ampiezzaX = rumoreX[banda] * livelloRumore + tonaleX[banda] * crossfadeTonale;
+	const ampiezzaY = rumoreY[banda] * livelloRumore + tonaleY[banda] * crossfadeTonale;
+	emit(sx[banda].f, ampiezzaX * (1 - mix));
+	emit(sy[banda].f, ampiezzaY * mix);
+}
