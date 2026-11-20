@@ -10,6 +10,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Serve the repo root over HTTP — AudioWorklets, Web Workers and `fetch` all fail from `file://`. VS Code Live Server on port 5501 is the configured setup (`.vscode/settings.json`).
 
+`start-app.bat [host]` starts a global `http-server` on port 8080 (no cache) unless one already answers, then opens Chrome with a dedicated profile (`%LOCALAPPDATA%\summer25-chrome`) and `--unsafely-treat-insecure-origin-as-secure` for that origin, so Web MIDI, the microphone and AudioWorklets work over plain http on a LAN IP too. The file is LF like everything else, so it must not use `goto`/labels.
+
 **Testing on a phone**: `AudioContext.audioWorklet` is only defined in a *secure context* — `https://`, or `http://localhost`/`127.0.0.1`. Reaching the dev machine from a phone over plain `http://<lan-ip>:port` is not a secure context, so `audioContext.audioWorklet` is `undefined` and `initVocoderOscillator()` (`model.js`) fails with `Cannot read properties of undefined (reading 'addModule')` — not a code bug. Fixes: serve over HTTPS (e.g. `http-server -S`, already in `node_modules/.bin`, with a self-signed cert — accept the browser warning once), a tunnel (Cloudflare/ngrok), or on Android with USB debugging `adb reverse tcp:<port> tcp:<port>` and browse to `http://localhost:<port>` on the phone (counts as secure).
 
 There are no tests and no formatter. `common.js` has one ad-hoc self-check, `testCalcoliFaseFrequenza()`.
@@ -37,6 +39,8 @@ The same DSP code is spread across three isolated contexts, and this is the main
 `vocoder-osc.worklet.js` registers `phase-vocoder-processor` with 0 inputs and a single stereo output, `VOCODER_OUTPUT = 0` (the mono dry output it used to expose fed only the old recorder and is gone). It pulls frames by posting `new-frame-request` up to the main thread, which relays it to the worker.
 
 **Audio input** (X/Y source = the browser's input instead of a sample, chosen in the modal of `source-view.js`): `audio-in.js` opens `getUserMedia` only while a source uses it and releases it after; `audio-in.worklet.js` sends stereo blocks **straight to the worker over a `MessageChannel`**, bypassing the main thread. In the worker each such source is a ring buffer with the same `getAnalizedFrame(pos)` interface as a sample — both read against a clock that advances exactly one hop per frame — never against the write head, which moves in jittery 512-sample blocks and made consecutive frames land unevenly apart (heard as a broken-up signal). *Realtime* reads at the clock; *buffered* maps pos 1..0 to clock..clock−buffer (resyncs of the clock counted in `m.in_resync`). Presets store only the input config (`xinput`/`yinput`), never the audio.
+
+**Audio devices**: `audio-devices.js` (desktop only) owns the Audio button and modal. The choice is per tab (`sessionStorage`, seeded from `localStorage`), never in presets; see `AUDIO.md`.
 
 Worker message dispatch is a flat chain of `if (type == …)` around `vocoder.js:506`.
 

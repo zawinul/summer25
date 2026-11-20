@@ -11,13 +11,13 @@
 
 	Il <select id="effect-preset"> nel pannello principale ("Audio process"),
 	stesso pattern del <select id="merge-mode"> di custom-merge-edit.js: libreria
-	(data/presets/effect-presets.json) + preset utente, applicati subito alla selezione, senza
+	(data/presets/effect-presets.yaml) + preset utente, applicati subito alla selezione, senza
 	Try/OK - v. _fillModeSelect / _onModeSelect piu' sotto.
 */
 
 let customEffectEdit = (function () {
 
-	const LIBRARY_URL = 'data/presets/effect-presets.json';			// preset proposti, sola lettura
+	const LIBRARY_URL = 'data/presets/effect-presets.yaml?a=' + Date.now();			// preset proposti, sola lettura
 	const HELP_URL = 'data/help/custom-effect-help.html?a=' + Date.now();	// help on line, letto via fetch
 	const STORE_KEY = 'summer25-custom-effects';		// libreria dell'utente, localStorage
 	const CURRENT_KEY = 'summer25-custom-effect';		// ultimo script in lavorazione
@@ -142,7 +142,7 @@ let customEffectEdit = (function () {
 			params: PARAM_SPEC,
 			flags: EDITOR_FLAGS,
 			presets: {
-				libraryUrl: LIBRARY_URL,
+				library: _libraryPresets,
 				user: _userPresets
 			},
 			headerExtra: view.buildTransportMirror,
@@ -517,18 +517,23 @@ let customEffectEdit = (function () {
 	}
 
 	/*
-		Libreria di sola lettura: data/presets/effect-presets.json, gia' nella forma
-		{ name, description, scripts }.
+		Libreria di sola lettura: data/presets/effect-presets.yaml, una lista di
+			{ name, description?, useMidi?, init?, onChange?, process? }
+		con gli scriptlet come blocchi letterali YAML (|-).
 	*/
 	async function _libraryPresets() {
 		try {
 			const res = await fetch(LIBRARY_URL);
-			const list = await res.json();
+			const list = jsyaml.load(await res.text()) || [];
 			return list.map(p => ({
-				name: p.name,
+				name: String(p.name),
 				description: p.description || '',
 				kind: 'library',
-				scripts: _cloneScripts(p.scripts),
+				scripts: {
+					init: String(p.init || '').replace(/\s+$/, ''),
+					onChange: String(p.onChange || '').replace(/\s+$/, ''),
+					process: String(p.process || '').replace(/\s+$/, '')
+				},
 				useMidi: !!p.useMidi
 			}));
 		}

@@ -23,7 +23,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const SCANNED = [
 	'common.js', 'fft.js', 'contour-key.js', 'custom-merge.js', 'custom-merge-edit.js',
 	'code-editor.js', 'custom-effect-edit.js',
-	'model.js', 'view.js', 'param-store.js', 'midi-model.js', 'midi-view.js', 'audio-in.js', 'source-view.js', 'pad-model.js', 'pad-view.js', 'record.js', 'reverb.js',
+	'model.js', 'view.js', 'param-store.js', 'midi-model.js', 'midi-view.js', 'audio-devices.js', 'audio-in.js', 'source-view.js', 'pad-model.js', 'pad-view.js', 'record.js', 'reverb.js',
 	'vocoder.js', 'recorder.worklet.js', 'vocoder-osc.worklet.js',
 ];
 

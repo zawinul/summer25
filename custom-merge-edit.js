@@ -2,7 +2,7 @@
 	custom-merge-edit.js - collega il code editor generico al merge custom.
 
 	E' il solo file che sa entrambe le cose: come si apre codeEditor e come si parla
-	al worker vocoder. Inietta nell'editor i preset (libreria da data/presets/sample-custom.txt +
+	al worker vocoder. Inietta nell'editor i preset (libreria da data/presets/merge-presets.yaml +
 	roba dell'utente in localStorage), l'help e le azioni try / commit / revert /
 	save / save as; codeEditor resta agnostico.
 
@@ -24,7 +24,7 @@
 
 let customEdit = (function () {
 
-	const LIBRARY_URL = 'data/presets/sample-custom.txt?a=' + Date.now();	// preset proposti, sola lettura
+	const LIBRARY_URL = 'data/presets/merge-presets.yaml?a=' + Date.now();	// preset proposti, sola lettura
 	const HELP_URL = 'data/help/custom-merge-help.html?a=' + Date.now();	// help on line, letto via fetch
 	const STORE_KEY = 'summer25-custom-merges';			// libreria dell'utente, localStorage
 	const CURRENT_KEY = 'summer25-custom-merge';			// ultimo script in lavorazione
@@ -502,57 +502,34 @@ let customEdit = (function () {
 	}
 
 	/*
-		Libreria di sola lettura: data/presets/sample-custom.txt, un file di testo con sezioni
-			#<nome>:init      #<nome>:onChange      #<nome>:process
-		Ogni sezione e' opzionale, ma ne serve almeno una per preset. Le righe
-		vuote a inizio e fine di ogni scriptlet vengono tolte.
-		Una sezione #<nome>:useMidi con dentro true dichiara che gli script
-		leggono midi (v. MIDI.md sez. 7.1).
+		Libreria di sola lettura: data/presets/merge-presets.yaml, una lista di
+			{ name, description?, useMidi?, init?, onChange?, process? }
+		con gli scriptlet come blocchi letterali YAML (|-). Ogni scriptlet e'
+		opzionale, ma ne serve almeno uno per preset. useMidi: true dichiara
+		che gli script leggono midi (v. MIDI.md sez. 7.1).
 	*/
 	async function _libraryPresets() {
-		let text;
+		let list;
 		try {
 			const res = await fetch(LIBRARY_URL);
-			text = await res.text();
+			list = jsyaml.load(await res.text()) || [];
 		}
 		catch (e) {
 			log('libreria dei preset non letta', e);
 			return [];
 		}
 
-		const examples = {};
-		let curName = null, curType = null, curScript = '';
-
-		const flush = () => {
-			if (curName && curType)
-				(examples[curName] = examples[curName] || {})[curType] = curScript.replace(/^\s*\n/, '').replace(/\s+$/, '');
-		};
-
-		for (const line of text.split('\n')) {
-			const m = line.trim().match(/^#([^:]+):(.+)$/);
-			if (m) {
-				flush();
-				curName = m[1].trim();
-				curType = m[2].trim();
-				curScript = '';
-			}
-			else if (curName) {
-				curScript += (curScript ? '\n' : '') + line;
-			}
-		}
-		flush();
-
-		return Object.keys(examples)
-			.map(name => ({
-				name,
-				description: '',
+		return list
+			.map(p => ({
+				name: String(p.name),
+				description: p.description || '',
 				kind: 'library',
 				scripts: {
-					init: examples[name].init || '',
-					onChange: examples[name].onChange || '',
-					process: examples[name].process || ''
+					init: String(p.init || '').replace(/\s+$/, ''),
+					onChange: String(p.onChange || '').replace(/\s+$/, ''),
+					process: String(p.process || '').replace(/\s+$/, '')
 				},
-				useMidi: examples[name].useMidi == 'true'
+				useMidi: !!p.useMidi
 			}))
 			.filter(p => p.scripts.init || p.scripts.onChange || p.scripts.process);
 	}

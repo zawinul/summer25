@@ -63,6 +63,27 @@ guasto da riconoscere, e ha due firme sonore diverse:
 costanti condivise fra contesti che non possono importarsi. Se cambia una, va
 cambiata l'altra.
 
+## Dispositivi di ingresso e uscita
+
+Il bottone **Audio** (`audio-devices.js`, solo desktop) sceglie ingresso e
+uscita della pagina. Ogni scheda tiene la sua scelta in `sessionStorage`; la
+stessa scelta va in `localStorage` (`summer25-audio-devices`), da cui parte una
+scheda nuova. Non finisce nei preset: gli id valgono per macchina, browser e
+origin.
+
+- **Ingresso**: `audio-in.js` lo apre con `deviceId: { exact }`. Con `ideal` il
+  browser si teneva il default. Se il dispositivo non c'e' piu' apre il default.
+  Il cambio a sorgente aperta chiude e riapre lo stream: il buffer del worker
+  resta, l'orologio si riallinea.
+- **Uscita**: `audioContext.setSinkId()`, all'avvio e a ogni cambio. Firefox non
+  ce l'ha e la riga non compare. Dispositivo sparito: resta il default.
+- I nomi e l'elenco delle uscite arrivano solo col permesso del microfono: la
+  modale lo chiede all'apertura.
+
+Il buffer di uscita cambia col dispositivo, quindi dopo un cambio i valori del
+pannello debug vanno riletti. Ingresso e uscita su schede diverse hanno clock
+separati: se `in_resync` cresce in una sessione lunga, guardare prima li'.
+
 ## Il pannello debug
 
 Si apre con `?debug`, si aggiorna una volta al secondo (sul messaggio `monitor`

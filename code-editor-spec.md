@@ -110,7 +110,7 @@ pannello principale, vivono solo dentro la modale).
 - `document.params` porta i valori correnti (`{ p1: .5, … }`); ogni preset può portare i
   suoi in `params`.
 - `document.paramNames` porta le **etichette rinominate**: lo scriptlet `init` può
-  assegnare `paramNames.p1 = 'rate'` eccetera (visto in `data/presets/effect-presets.json`,
+  assegnare `paramNames.p1 = 'rate'` eccetera (visto in `data/presets/effect-presets.yaml`,
   es. chorus/flanger/overdrive) - l'editor le usa al posto di `p1`/`p2`/… nell'interfaccia,
   e il risultato di `try`/`commit` può restituire `res.paramNames` per confermare/aggiornare
   la risoluzione fatta da `init`.

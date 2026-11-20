@@ -387,7 +387,7 @@ merge:
   knob), cioè gli servono solo i parametri mappati.
 - `useMidi` **dell'effetto / del merge**: i suoi script leggono `midi`.
   Viaggia col documento dello script, quindi anche nei preset di libreria
-  (`effect-presets.json`, preset utente degli editor) e nei `.s25` che
+  (`effect-presets.yaml`, preset utente degli editor) e nei `.s25` che
   incorporano il codice (`effect`/`merge`, v. `saveBytes`). Nell'editor è
   una checkbox accanto alla descrizione.
 - Assente = `false`: tutti i preset e gli script esistenti non usano il MIDI,
@@ -539,9 +539,8 @@ Scelte di dettaglio prese implementando:
   modale (e' un gesto esplicito dell'utente), senza aprire porte;
 - `useMidi` del preset si spunta nella modale MIDI ("this preset uses MIDI")
   e finisce nel `.s25` solo se vero;
-- le librerie di merge in `sample-custom.txt` dichiarano `useMidi` con una
-  sezione `#<nome>:useMidi` che contiene `true`; quelle di effetto con
-  `"useMidi": true` in `effect-presets.json`;
+- le librerie di merge in `merge-presets.yaml` e di effetto in
+  `effect-presets.yaml` dichiarano `useMidi: true` nel preset;
 - l'avviso della regex (`\bmidi\b` negli script con la checkbox spenta)
   compare al Try, nella barra di stato dell'editor, senza bloccare;
 - i CC 120..127 (channel mode) non sono mappabili; il learn li ignora.

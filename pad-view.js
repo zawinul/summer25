@@ -216,19 +216,63 @@ mousepad = (function () {
 
 		for (let i = -12; i <= 12; i++)
 			$(`<option value="${i}" label="${i}"></option>`).appendTo('#transpose-values');
+
+		initLinSpeedControls();
+	}
+
+	// Stop della velocita' lineare (posizioni dello slider calcolate con
+	// l'inversa della curva) e checkbox loop / inv. Le checkbox sono solo
+	// la faccia visibile degli hidden [par] speed?loop / speed?inv: scrivono
+	// li', e si riallineano quando li cambia un preset.
+	const LINSPEED_STOPS = [0, .25, .5, 1, 1.5, 2];
+	const LINSPEED_LOOP_STOPS = [0, .25, .5, 1, 2, 3, 4, 5, 10];
+	// linearSpeedToSlider arriva da common.js, che finisce su window solo in
+	// initAudio (model.js), dopo mousepad.init: per questo e' una funzione a
+	// parte, chiamata da li'
+	function fillLinSpeedStops() {
+		$('#lin-speed-list, #lin-speed-loop-list').empty();
+		for (let v of LINSPEED_STOPS)
+			$(`<option value="${linearSpeedToSlider(v, false).toFixed(4)}"></option>`).appendTo('#lin-speed-list');
+		for (let v of LINSPEED_LOOP_STOPS)
+			$(`<option value="${linearSpeedToSlider(v, true).toFixed(4)}"></option>`).appendTo('#lin-speed-loop-list');
+	}
+
+	function initLinSpeedControls() {
+		// via paramStore e non con .val().trigger(): il trigger di jQuery non
+		// genera un evento nativo, e il listener in capture di param-store.js
+		// non lo vedrebbe (il preset salverebbe il valore vecchio). Lo store
+		// poi lo riflette sull'hidden [par], che lo manda al worker
+		$('.speed-flag').on('change', function () {
+			paramStore.set($(this).attr('dest'), this.checked, { source: 'checkbox' });
+		});
+		$par('speedxloop,speedyloop,speedxinv,speedyinv').on('change', syncLinSpeedFlags);
+		syncLinSpeedFlags();
+	}
+
+	function syncLinSpeedFlags() {
+		for (let axis of ['x', 'y']) {
+			let loop = $parval(`speed${axis}loop`);
+			$(`.speed-flag[dest="speed${axis}loop"]`).prop('checked', loop);
+			$(`.speed-flag[dest="speed${axis}inv"]`).prop('checked', $parval(`speed${axis}inv`));
+			$par(`speed${axis}`).attr('list', loop ? 'lin-speed-loop-list' : 'lin-speed-list');
+		}
+	}
+
+	// velocita' lineare con segno di un asse, letta dai controlli
+	function linSpeed(axis) {
+		return linearSpeedRescale($parval(`speed${axis}`), $parval(`speed${axis}loop`), $parval(`speed${axis}inv`));
 	}
 
 	// Refresh the human-readable labels next to each motion control.
 	function updateMotionUI() {
 		// if (NO_DRAW)
 		// 	return;
-		let p = $par("speedx");
-		let x = linearSpeedRescale(p.val() - 0);
-		$('.spaceright', p.parent()).text(x.toFixed(3) + ' *');
-
-		p = $par("speedy");
-		x = linearSpeedRescale(p.val() - 0);
-		$('.spaceright', p.parent()).text(x.toFixed(3) + ' *');
+		let p, x;
+		for (let axis of ['x', 'y']) {
+			p = $par(`speed${axis}`);
+			x = linSpeed(axis);
+			$('.spaceright', p.parent()).text($parval(`speed${axis}loop`) ? x.toFixed(2) + ' loop/s' : x.toFixed(3) + ' *');
+		}
 
 		p = $par("traction");
 		x = Math.round((p.val() - 0) * 100).toFixed(1);
@@ -688,14 +732,15 @@ mousepad = (function () {
 		ctx.strokeStyle = "#007bff";
 		ctx.fillStyle = "#007bff";
 
-		let vx = $par("speedx").val() - 0;
-		let vy = $par("speedy").val() - 0;
-		let sx = linearSpeedRescale(vx);
-		let sy = linearSpeedRescale(vy);
-		if (waveX)
-			sx = sx / waveX.length;
-		if (waveY)
-			sy = sy / waveY.length;
+		// direzione in frazioni di pad al secondo: in normale dipende dalla
+		// lunghezza del campione, in loop e' gia' giri/s
+		let sr = audioContext ? audioContext.sampleRate : 48000;
+		let sx = linSpeed('x');
+		let sy = linSpeed('y');
+		if (waveX && !$parval('speedxloop'))
+			sx = sx * sr / waveX.length;
+		if (waveY && !$parval('speedyloop'))
+			sy = sy * sr / waveY.length;
 		if (sx != 0 || sy != 0) {
 			let angle = Math.atan2(sy, sx);
 			let x = bb.cx + Math.cos(angle) * GW * DSIZE / 2;
@@ -772,8 +817,9 @@ mousepad = (function () {
 
 		let lin = $parval('enable-linear');
 		if (lin /*&& !dragging*/ && waves.x.data && waves.y.data) {
-			let gfx = waves.x.data ? oscOutStatus.incx / waves.x.data.length : -1;
-			let gfy = waves.y.data ? -oscOutStatus.incy / waves.y.data.length : -1;
+			// incx/incy sono gia' frazioni di pad per frame (vocoder.js)
+			let gfx = oscOutStatus.incx;
+			let gfy = -oscOutStatus.incy;
 			let angle = Math.atan2(gfy, gfx);
 
 
@@ -1024,6 +1070,7 @@ mousepad = (function () {
 		getStatus: () => padModel.getStatus(),
 		setStatus: x => padModel.setStatus(x),
 		updateMotionUI,
+		fillLinSpeedStops,
 		updateEffectsParams: () => padModel.updateEffectsParams(),
 		updateMotionParams: () => padModel.updateMotionParams(),
 		clearInfo,

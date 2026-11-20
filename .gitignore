@@ -6,6 +6,8 @@
 *.m4a
 *.ogg
 *.s25
+cert.pem
+key.pem
 
 data/presets/
 data/waves/

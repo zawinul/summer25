@@ -39,7 +39,7 @@
 			                                    // chiamata a ogni apertura) messo in coda all'header;
 			                                    // il chiamante ne gestisce eventi e sincronizzazione
 			presets: {                          // due categorie, distinte nella lista
-				libraryUrl: 'data/presets/effect-presets.json',   // letta via fetch, sola lettura
+				libraryUrl: 'data/presets/presets.json',   // letta via fetch come json, sola lettura
 				library: [ … ],                      // in alternativa/aggiunta, gia' pronti
 				user: () => leggiDaLocalStorage()    // la roba dell'utente, sovrascrivibile
 			},                                  // oppure un semplice array: vale come libreria

@@ -24,6 +24,7 @@
 		'param-store.js',
 		'midi-model.js',
 		'midi-view.js',
+		'audio-devices.js',
 		'audio-in.js',
 		'source-view.js',
 		'custom-merge-edit.js',

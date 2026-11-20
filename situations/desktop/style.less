@@ -429,6 +429,20 @@ button.padmode {
 					width: 250px;
 				}
 
+				// opzioni loop / inv accanto agli slider di velocita' lineare
+				label.speed-opt {
+					width: auto;
+					margin: 0 0 0 8px;
+					display: flex;
+					align-items: center;
+					white-space: nowrap;
+					font-size: .85em;
+
+					input {
+						margin: 0 3px 0 0;
+					}
+				}
+
 				input[type="radio"] {
 					margin-left: 25px;
 				}
@@ -1239,12 +1253,12 @@ body#the-body.fullscreen .no-fullscreen {
 	}
 
 	.ce-name {
-		width: 220px;
-		flex: 0 0 auto;
+		flex: 0 1 220px;
+		min-width: 110px;
 	}
 
 	.ce-desc {
-		flex: 1 1 auto;
+		flex: 1 1 160px;
 		min-width: 0;
 	}
 
@@ -1312,7 +1326,7 @@ body#the-body.fullscreen .no-fullscreen {
 		}
 
 		.tm-amp {
-			width: 120px;
+			width: 100px;
 		}
 
 		.tm-amp-value {
@@ -1320,6 +1334,14 @@ body#the-body.fullscreen .no-fullscreen {
 			font-family: var(--font-mono);
 			font-size: 12px;
 			white-space: nowrap;
+		}
+
+		.tm-side {
+			font-size: 12px;
+		}
+
+		.tm-mix {
+			width: 100px;
 		}
 	}
 
@@ -1538,7 +1560,7 @@ body#the-body.fullscreen .no-fullscreen {
 
 	.ce-param-label {
 		flex: 0 0 auto;
-		width: 42px;
+		width: 10ch;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -1707,6 +1729,51 @@ body#the-body.fullscreen .no-fullscreen {
 
 	.no-midi & {
 		display: none;
+	}
+}
+
+// ingresso e uscita della pagina (v. audio-devices.js). Nascosto su mobile
+.audio-button {
+	vertical-align: middle;
+	margin: 5px;
+	padding: 6px 10px;
+	border: 1px solid var(--border-panel);
+	border-radius: var(--radius-5);
+	background-color: var(--surface-panel);
+	color: var(--ink);
+	font-size: 13px;
+	cursor: pointer;
+
+	.mobile & {
+		display: none;
+	}
+}
+
+.audio-devices-modal {
+	width: 480px;
+	max-width: 90vw;
+	text-align: left;
+	font-size: 13px;
+
+	.ad-grid {
+		display: grid;
+		grid-template-columns: 60px 1fr;
+		gap: 6px 10px;
+		align-items: center;
+	}
+
+	select {
+		min-width: 0;
+	}
+
+	.ad-message {
+		margin-top: 8px;
+		color: var(--danger);
+	}
+
+	.ad-note {
+		margin-top: 8px;
+		color: var(--ink-muted);
 	}
 }
 

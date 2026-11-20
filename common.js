@@ -314,9 +314,33 @@ function initCommon(fftSize, overlap, sampleRate) {
 			outArea[j] += timeDomainFrame[j * 2] * window[j];
 	}
 
-	function linearSpeedRescale(x) {
+	// motion lineare: slider 0..1 -> velocita'. Modalita' normale: moltiplicatore
+	// della velocita' originale del campione (0..2). Modalita' loop: ripetizioni
+	// dell'intero campione al secondo (0..10). Il segno lo da' "invert", non lo
+	// slider. Curva esponenziale traslata, (e^kx - 1)/(e^k - 1): passa per 0 a
+	// sinistra senza zona morta
+	const LINSPEED_K = 4;
+	const LINSPEED_MAX = 2;
+	const LINSPEED_LOOP_MAX = 10;
+	function linearSpeedRescale(x, loop, invert) {
+		const max = loop ? LINSPEED_LOOP_MAX : LINSPEED_MAX;
+		x = Math.min(Math.max(x, 0), 1);
+		const v = max * (Math.exp(LINSPEED_K * x) - 1) / (Math.exp(LINSPEED_K) - 1);
+		return invert ? -v : v;
+	}
+
+	// inversa di linearSpeedRescale (valore assoluto -> posizione dello slider)
+	function linearSpeedToSlider(v, loop) {
+		const max = loop ? LINSPEED_LOOP_MAX : LINSPEED_MAX;
+		v = Math.min(Math.abs(v), max);
+		return Math.log(1 + v / max * (Math.exp(LINSPEED_K) - 1)) / LINSPEED_K;
+	}
+
+	// curva dei preset vecchi (slider -1..1 con segno, cubica): serve solo a
+	// convertirli al caricamento (restoreDataV2)
+	function linearSpeedRescaleV1(x) {
 		if (x < 0)
-			return -linearSpeedRescale(-x);
+			return -linearSpeedRescaleV1(-x);
 		const D = .01;
 		if (x < D)
 			return 0;
@@ -503,6 +527,8 @@ function initCommon(fftSize, overlap, sampleRate) {
 
 		resetPhases,
 		linearSpeedRescale,
+		linearSpeedToSlider,
+		linearSpeedRescaleV1,
 		lfoAmpRescale,
 		delayLengthRescale,
 		tractionRescale,

@@ -313,6 +313,17 @@ button.padmode.padmode.on {
 .panel .canvas-container .subpanel .content .spaceright {
   width: 250px;
 }
+.panel .canvas-container .subpanel .content label.speed-opt {
+  width: auto;
+  margin: 0 0 0 8px;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  font-size: 0.85em;
+}
+.panel .canvas-container .subpanel .content label.speed-opt input {
+  margin: 0 3px 0 0;
+}
 .panel .canvas-container .subpanel .content input[type="radio"] {
   margin-left: 25px;
 }
@@ -905,11 +916,11 @@ body#the-body.fullscreen .no-fullscreen {
   white-space: nowrap;
 }
 .ce-modal .ce-name {
-  width: 220px;
-  flex: 0 0 auto;
+  flex: 0 1 220px;
+  min-width: 110px;
 }
 .ce-modal .ce-desc {
-  flex: 1 1 auto;
+  flex: 1 1 160px;
   min-width: 0;
 }
 .ce-modal .ce-dirty {
@@ -968,13 +979,19 @@ body#the-body.fullscreen .no-fullscreen {
   font-size: 15px;
 }
 .ce-modal .transport-mirror .tm-amp {
-  width: 120px;
+  width: 100px;
 }
 .ce-modal .transport-mirror .tm-amp-value {
   width: 58px;
   font-family: var(--font-mono);
   font-size: 12px;
   white-space: nowrap;
+}
+.ce-modal .transport-mirror .tm-side {
+  font-size: 12px;
+}
+.ce-modal .transport-mirror .tm-mix {
+  width: 100px;
 }
 .ce-modal .ce-panes {
   flex: 1 1 auto;
@@ -1154,7 +1171,7 @@ body#the-body.fullscreen .no-fullscreen {
 }
 .ce-modal .ce-param-label {
   flex: 0 0 auto;
-  width: 42px;
+  width: 10ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1290,6 +1307,43 @@ body#the-body.fullscreen .no-fullscreen {
 .midi-button.midi-missing {
   color: var(--danger);
   border-color: var(--danger);
+}
+.audio-button {
+  vertical-align: middle;
+  margin: 5px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-panel);
+  border-radius: var(--radius-5);
+  background-color: var(--surface-panel);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+.mobile .audio-button {
+  display: none;
+}
+.audio-devices-modal {
+  width: 480px;
+  max-width: 90vw;
+  text-align: left;
+  font-size: 13px;
+}
+.audio-devices-modal .ad-grid {
+  display: grid;
+  grid-template-columns: 60px 1fr;
+  gap: 6px 10px;
+  align-items: center;
+}
+.audio-devices-modal select {
+  min-width: 0;
+}
+.audio-devices-modal .ad-message {
+  margin-top: 8px;
+  color: var(--danger);
+}
+.audio-devices-modal .ad-note {
+  margin-top: 8px;
+  color: var(--ink-muted);
 }
 .no-midi .midi-button {
   display: none;

@@ -23,6 +23,12 @@ let playbackStats = {};
 let vocoderOscillatorNode;
 let presetName;
 let isSuspended = true;
+
+// Il cursore del mix non e' lineare: la curva lo rende piu' fine verso 0 e 1.
+// paramStore e il controllo [par] tengono la posizione del cursore; worker e
+// preset il mix vero, cosi' i preset salvati prima della curva suonano uguali.
+const mixFromSlider = u => .5 - Math.cos(u * Math.PI) * .5;
+const mixToSlider = m => Math.acos(1 - 2 * m) / Math.PI;
 let demoWaves;
 let recorder;
 let reverb;
@@ -104,9 +110,11 @@ model = (function () {
 					};
 				}, 1000);
 			await audioContext.suspend();
+			await audioDevices.applyOutput();
 
 			const lib = initCommon(fftSize, overlap, audioContext.sampleRate);
 			Object.assign(window, lib);
+			mousepad.fillLinSpeedStops();
 			mousepad.updateMotionUI();
 
 			reverb = await initReverb(audioContext);
@@ -404,7 +412,7 @@ model = (function () {
 	}
 
 	function onMergeMixChange() {
-		let mergeMix = paramStore.get("merge-mix");
+		let mergeMix = mixFromSlider(paramStore.get("merge-mix"));
 		vocoderWorker.postMessage({
 			type: 'set-status', data: { mergeMix }
 		});
@@ -606,6 +614,26 @@ model = (function () {
 	}
 
 
+	// preset di prima di loop/invert: speedx/speedy erano uno slider -1..1 con
+	// segno e curva cubica. Si porta la stessa velocita' sulla curva nuova
+	// (modalita' normale, segno in speed?inv), cosi' il preset suona uguale e
+	// non eredita loop/inv dal preset caricato prima
+	function migrateLinSpeed(par) {
+		if (par.speedxloop !== undefined)
+			return par;
+		par = Object.assign({}, par);
+		for (let axis of ['x', 'y']) {
+			let old = par[`speed${axis}`];
+			if (old === undefined)
+				continue;
+			let v = linearSpeedRescaleV1(old - 0);
+			par[`speed${axis}`] = linearSpeedToSlider(v, false);
+			par[`speed${axis}loop`] = false;
+			par[`speed${axis}inv`] = v < 0;
+		}
+		return par;
+	}
+
 	function restoreDataV2(obj) {
 		let wave = { x: waveX, y: waveY };
 		for (let index of ['x', 'y']) {
@@ -628,12 +656,13 @@ model = (function () {
 			});
 		}
 
+		let par = migrateLinSpeed(obj.par);
 		for (let paramName of Object.keys(paramStore.getAll())) {
-			let v = obj.par[paramName];
+			let v = par[paramName];
 			if (v === undefined)
 				console.log(`nel file manca il parametro "${paramName}"`)
 			else
-				paramStore.set(paramName, v, { source: 'preset' });
+				paramStore.set(paramName, paramName == 'merge-mix' ? mixToSlider(v) : v, { source: 'preset' });
 		}
 		mousepad.setTarget(obj.par.targetx, obj.par.targety);
 		mousepad.redraw();
@@ -716,7 +745,7 @@ model = (function () {
 			xname,
 			ylength: wy.length,
 			yname,
-			par: paramStore.getAll(),
+			par: { ...paramStore.getAll(), 'merge-mix': mixFromSlider(paramStore.get('merge-mix')) },
 			// codice + nome + p1..p8 dell'effetto/merge custom in onda al momento
 			// del salvataggio, cosi' il preset resta autosufficiente anche se
 			// quel preset utente viene poi rinominato/cancellato/mai salvato in

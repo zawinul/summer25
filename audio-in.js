@@ -52,17 +52,49 @@ audioIn = (function () {
 		return used[index];
 	}
 
+	// cambio di dispositivo (v. audio-devices.js): se l'ingresso e' aperto lo
+	// si riapre sul nuovo, il buffer del worker resta e l'orologio si riallinea
+	async function reopen() {
+		if (!opening)
+			return;
+		await opening.catch(() => { });
+		_close();
+		opening = _open();
+		try {
+			await opening;
+		} catch (e) {
+			opening = null;
+			throw e;
+		}
+	}
+
+	// exact: con ideal il browser puo' tenersi il default. Se il dispositivo
+	// scelto non c'e' piu' si apre il default invece di lasciare vuota la sorgente
+	async function _getStream(deviceId) {
+		const audio = {
+			echoCancellation: false,
+			noiseSuppression: false,
+			autoGainControl: false,
+			channelCount: { ideal: 2 },
+		};
+		if (!deviceId)
+			return navigator.mediaDevices.getUserMedia({ audio });
+		try {
+			return await navigator.mediaDevices.getUserMedia({
+				audio: { ...audio, deviceId: { exact: deviceId } }
+			});
+		} catch (e) {
+			if (e.name != 'OverconstrainedError' && e.name != 'NotFoundError')
+				throw e;
+			log('ingresso scelto non disponibile, si apre il default', e);
+			return navigator.mediaDevices.getUserMedia({ audio });
+		}
+	}
+
 	async function _open() {
 		if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
 			throw new Error('the audio input needs a secure context (https or localhost)');
-		stream = await navigator.mediaDevices.getUserMedia({
-			audio: {
-				echoCancellation: false,
-				noiseSuppression: false,
-				autoGainControl: false,
-				channelCount: { ideal: 2 },
-			}
-		});
+		stream = await _getStream(audioDevices.inputId());
 		if (!moduleLoaded) {
 			await audioContext.audioWorklet.addModule('audio-in.worklet.js');
 			moduleLoaded = true;
@@ -106,6 +138,7 @@ audioIn = (function () {
 	return {
 		acquire,
 		release,
+		reopen,
 		isUsed,
 		label,
 	};

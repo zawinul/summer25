@@ -106,7 +106,10 @@ view = (function () {
 
 		// merge-mode e' il selettore di preset della custom merge: se ne occupa
 		// customEdit.init() (bind del 'change' e popolamento delle option)
-		$par("merge-mix").on('input change', model.onMergeMixChange);
+		$par("merge-mix").on('input change', function () {
+			model.onMergeMixChange();
+			$('.transport-mirror .tm-mix').val($(this).val());
+		});
 
 		loadPresetDiv = $('#modal-load-preset').detach();
 		$('#save-preset').on('click', function (evt) {
@@ -210,6 +213,7 @@ view = (function () {
 
 		midiModel.init();
 		midiView.init();
+		audioDevices.init();
 
 	}
 
@@ -219,13 +223,16 @@ view = (function () {
 		$('#btn-pause-text, .transport-mirror .tm-pause-text').text(isSuspended ? 'play' : 'pause');
 	}
 
-	// Copia gemella di play/pause e volume per l'header del code editor (custom
-	// merge / custom effect), cosi' non serve chiudere la modale per fermare
-	// l'audio. Nessun attributo par: il valore vero resta nello slider [par=amp]
-	// (preset compresi), la copia lo pilota via 'input' e viene riallineata dai
-	// due handler qui sopra. Creata a ogni apertura, sparisce con la modale.
+	// Copia gemella di play/pause, volume e mix per l'header del code editor
+	// (custom merge / custom effect), cosi' non serve chiudere la modale per
+	// fermare l'audio. Nessun attributo par: il valore vero resta negli slider
+	// [par=amp] e [par=merge-mix] (preset compresi), le copie li pilotano e
+	// vengono riallineate dagli handler qui sopra. Il mix passa da paramStore
+	// perche' il suo handler legge da li' e un trigger jQuery non raggiunge il
+	// listener nativo dello store. Creata a ogni apertura, sparisce con la modale.
 	function buildTransportMirror() {
 		const amp = $par('amp');
+		const mix = $par('merge-mix');
 		const box = $('<div class="transport-mirror"></div>');
 		$('<button type="button" class="tm-pause" title="play / pause"><span class="tm-pause-text"></span></button>')
 			.on('click', togglePauseUI)
@@ -239,6 +246,15 @@ view = (function () {
 			})
 			.appendTo(box);
 		$('<span class="tm-amp-value"></span>').appendTo(box);
+		$('<span class="tm-side">X</span>').appendTo(box);
+		$('<input type="range" class="tm-mix" title="mix">')
+			.attr({ min: mix.attr('min'), max: mix.attr('max'), step: mix.attr('step'), list: mix.attr('list') })
+			.val(mix.val())
+			.on('input', function () {
+				paramStore.set('merge-mix', Number($(this).val()), { source: 'mirror' });
+			})
+			.appendTo(box);
+		$('<span class="tm-side">Y</span>').appendTo(box);
 		$('.tm-pause-text', box).text(isSuspended ? 'play' : 'pause');
 		$('.tm-amp-value', box).text(parseFloat(amp.val()).toFixed(1) + ' dB');
 		return box;

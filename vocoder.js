@@ -135,6 +135,10 @@ let inparams = {
 
 	speedx: 0,
 	speedy: 0,
+	speedxloop: false,
+	speedyloop: false,
+	speedxinv: false,
+	speedyinv: false,
 
 	lfoxamp: 0,
 	lfoyamp: 0,
@@ -248,10 +252,15 @@ function incrementPosition() {
 	}
 	else /* if (enabled) */ {
 		// speedx,speedy are the linear motion 		
-		let incx = linearSpeedRescale(inparams.speedx);
-		let incy = linearSpeedRescale(inparams.speedy);
-		outparams.incx = waveX ? incx * (fftSize / overlap) / waveX.len : 0;
-		outparams.incy = waveY ? incy * (fftSize / overlap) / waveY.len : 0;
+		// normale: moltiplicatore della velocita' originale (dipende dalla
+		// lunghezza del campione); loop: giri dell'intero campione al secondo
+		const hop = fftSize / overlap;
+		// emptyWave (nessun campione) non ha len: senza il controllo 0/undefined
+		// dava NaN, e posx += NaN restava NaN anche dopo
+		const linInc = (wave, speed, loop) => !wave || !wave.len ? 0 :
+			loop ? speed * hop / sampleRate : speed * hop / wave.len;
+		outparams.incx = linInc(waveX, linearSpeedRescale(inparams.speedx, inparams.speedxloop, inparams.speedxinv), inparams.speedxloop);
+		outparams.incy = linInc(waveY, linearSpeedRescale(inparams.speedy, inparams.speedyloop, inparams.speedyinv), inparams.speedyloop);
 		outparams.posx += outparams.incx;
 		outparams.posy += outparams.incy;
 
@@ -435,7 +444,7 @@ const clip = (v, min, max) => Math.min(Math.max(v, min), max);
 
 // custom merge e' la sola modalita': le vecchie modalita' algoritmiche (mix,
 // dx/dy, xcy/cxy, ...) sono ora preset di libreria della custom merge (v.
-// data/presets/sample-custom.txt), non piu' rami di questa funzione.
+// data/presets/merge-presets.yaml), non piu' rami di questa funzione.
 function mergeFrame(frame1, frame2) {
 	const input_m1 = frame1.magnitudes;
 	const input_m2 = frame2.magnitudes;
