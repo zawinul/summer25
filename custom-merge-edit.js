@@ -27,7 +27,6 @@ let customEdit = (function () {
 	const LIBRARY_URL = 'data/presets/merge-presets.yaml?a=' + Date.now();	// preset proposti, sola lettura
 	const HELP_URL = 'data/help/custom-merge-help.html?a=' + Date.now();	// help on line, letto via fetch
 	const STORE_KEY = 'summer25-custom-merges';			// libreria dell'utente, localStorage
-	const CURRENT_KEY = 'summer25-custom-merge';			// ultimo script in lavorazione
 	const REPLY_TIMEOUT = 3000;
 
 	// p1..p8 esposti al paramStore come 'merge.p1'..'merge.p8' (vedi
@@ -54,7 +53,7 @@ let customEdit = (function () {
 		ticks: [0, 0.25, 0.5, 0.75, 1]
 	}));
 
-	// documento di partenza quando non c'e' ancora nulla in localStorage: il
+	// documento di partenza quando in questa sessione non c'e' ancora nulla: il
 	// crossfade X/Y, gia' conforme al contratto (process chiama emit(f, a))
 	const EMPTY = {
 		name: '',
@@ -78,18 +77,46 @@ let customEdit = (function () {
 	};
 
 	// checkbox "MIDI" nell'header dell'editor: gli script leggono la variabile
-	// midi, quindi finche' il merge e' in onda il modulo MIDI deve aprire la
-	// porta (in modo auto) e mandargli lo stato - v. midi-model.js setNeed
+	// midi, quindi finche' il merge e' in onda il modulo MIDI (se acceso)
+	// deve mandargli lo stato - v. midi-model.js setNeed
 	const EDITOR_FLAGS = [{ name: 'useMidi', label: 'MIDI', title: 'the scripts read the midi variable (MIDI state is sent only when checked)' }];
 
 	let pending = {};									// id richiesta -> resolve
 	let nextId = 1;
+	// ultimo documento in lavorazione: solo in memoria, a ogni apertura dell'app
+	// si riparte dal preset neutro (v. applyDefault)
+	let currentDoc = null;
 	let runningScripts = null;							// scriptlet confermati in onda (null = merge di default)
 	let runningParams = _defaultParams();				// valori di p1..p8 confermati in onda
 	let runningUseMidi = false;							// useMidi degli scriptlet confermati in onda
 	let midiParamsPending = false;						// p1..p8 mossi dal MIDI, in attesa di flushMidi
 	let mergeParams = _defaultParams();				// valori correnti mandati al worker
 	let modeSelectPresets = { library: [], user: [] };	// libreria dei preset per il <select> "Combine mode"
+	// label di p1..p8 del merge in onda (res.paramNames del worker), per i
+	// cursori del tab spectral. Non in paramStore: finirebbero nel preset
+	let paramNames = _defaultParamNames();
+	let paramNamesListeners = [];
+
+	function _defaultParamNames() {
+		const o = {};
+		for (let n of PARAM_NAMES)
+			o[n] = n;
+		return o;
+	}
+
+	function _setParamNames(names) {
+		paramNames = Object.assign(_defaultParamNames(), names || {});
+		for (let fn of paramNamesListeners)
+			fn(getParamNames());
+	}
+
+	function getParamNames() {
+		return Object.assign({}, paramNames);
+	}
+
+	function onParamNamesChange(fn) {
+		paramNamesListeners.push(fn);
+	}
 
 	function _defaultParams() {
 		const o = {};
@@ -128,11 +155,11 @@ let customEdit = (function () {
 		_publishParams();
 	}
 
-	// mette il merge custom sempre in onda: riprende l'ultimo preset scelto se
-	// ce n'era gia' uno (doc.name valorizzato da _applyModePreset/_store),
-	// altrimenti il preset di libreria neutro (crossfade X/Y, come il
-	// comportamento di default a scriptlet spento - v. custom-merge.js
-	// _defaultProc) - cosi' "niente scelto" e "neutro" coincidono anche nella UI.
+	// mette il merge custom sempre in onda: a ogni apertura dell'app il preset
+	// di libreria neutro, salvo che un .s25 (?preset=) ne abbia gia' applicato
+	// uno mentre l'audio si avviava. Neutro = crossfade X/Y, come il
+	// comportamento di default a scriptlet spento (v. custom-merge.js
+	// _defaultProc): cosi' "niente scelto" e "neutro" coincidono anche nella UI.
 	// Va chiamata dopo che il worker esiste (model.initAudio()).
 	async function applyDefault() {
 		const doc = _loadCurrent();
@@ -201,6 +228,7 @@ let customEdit = (function () {
 			runningScripts = null;
 			runningUseMidi = false;
 			midiModel.setNeed('merge', false);
+			_setParamNames(null);
 			if (codeEditor.isOpen())
 				codeEditor.showError(d, 'Combine');
 		}
@@ -293,7 +321,12 @@ let customEdit = (function () {
 
 		return new Promise(resolve => {
 			const id = nextId++;
-			pending[id] = resolve;
+			// ogni messa in onda riuscita porta le label risolte di p1..p8
+			pending[id] = res => {
+				if (res.ok)
+					_setParamNames(res.paramNames);
+				resolve(res);
+			};
 			vocoderWorker.postMessage({ type: 'custom-merge', id, scripts });
 			setTimeout(() => {
 				if (!pending[id])
@@ -347,6 +380,7 @@ let customEdit = (function () {
 		if (!runningScripts) {
 			if (typeof vocoderWorker != 'undefined' && vocoderWorker)
 				vocoderWorker.postMessage({ type: 'custom-merge-off' });
+			_setParamNames(null);
 			return { ok: true };
 		}
 		mergeParams = Object.assign({}, runningParams);
@@ -377,7 +411,7 @@ let customEdit = (function () {
 	}
 
 	// Close non chiede mai conferma: il documento (provato o no, salvato o no)
-	// resta comunque ricordato per la sessione - solo in CURRENT_KEY, non fra i
+	// resta comunque ricordato per la sessione - solo in currentDoc, non fra i
 	// preset di libreria ne' fra quelli utente - cosi' riaprendo si ritrova
 	// esattamente il testo lasciato, e si decide poi se e dove salvarlo.
 	function _doClose(doc) {
@@ -424,18 +458,9 @@ let customEdit = (function () {
 		}
 	}
 
+	// sempre una copia: chi la riceve la modifica liberamente
 	function _loadCurrent() {
-		try {
-			const doc = JSON.parse(localStorage.getItem(CURRENT_KEY));
-			if (doc && doc.scripts) {
-				doc.scripts = _cloneScripts(doc.scripts);
-				return doc;
-			}
-		}
-		catch (e) {
-			log('ultimo script illeggibile', e);
-		}
-		return JSON.parse(JSON.stringify(EMPTY));
+		return JSON.parse(JSON.stringify(currentDoc || EMPTY));
 	}
 
 	// l'ultimo documento applicato (nome, scripts, params correnti) - e'
@@ -471,20 +496,15 @@ let customEdit = (function () {
 	}
 
 	function _saveCurrent(doc) {
-		try {
-			localStorage.setItem(CURRENT_KEY, JSON.stringify({
-				name: doc.name || '',
-				description: doc.description || '',
-				kind: doc.kind || 'user',
-				scripts: _cloneScripts(doc.scripts),
-				params: _mergeParams(doc.params),
-				paramNames: doc.paramNames || {},
-				useMidi: !!doc.useMidi
-			}));
-		}
-		catch (e) {
-			log('non riesco a ricordare l\'ultimo script', e);
-		}
+		currentDoc = {
+			name: doc.name || '',
+			description: doc.description || '',
+			kind: doc.kind || 'user',
+			scripts: _cloneScripts(doc.scripts),
+			params: _mergeParams(doc.params),
+			paramNames: Object.assign({}, doc.paramNames),
+			useMidi: !!doc.useMidi
+		};
 	}
 
 	// la categoria "user" iniettata nell'editor: riletta a ogni salvataggio
@@ -647,6 +667,8 @@ let customEdit = (function () {
 		onKey,
 		flushMidi,
 		setParam,
+		getParamNames,
+		onParamNamesChange,
 		getCurrentDoc,
 		restoreDoc,
 		restoreNeutral,

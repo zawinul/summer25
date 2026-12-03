@@ -94,6 +94,14 @@
         </section>
 
         <section>
+            <h2>Spectral</h2>
+            <p>Tutto quello che lavora sugli spettri prima e dopo il merge. Tre sezioni, <i>X</i>, <i>Y</i> e <i>Out</i> (l'uscita del merge): ognuna ha <i>transpose</i> (semitoni), <i>gain</i> (dB, il doppio clic lo azzera) e un equalizzatore a 5 bande. Il pannello <i>Spectral</i> contiene i riquadri <i>Gain</i> e <i>Transpose</i>, uno slider per sezione, e il riquadro <i>Merge</i>; gli equalizzatori stanno nel pannello <i>EQ</i> (<kbd>Q</kbd>). La catena &egrave;: analisi &rarr; transpose &rarr; EQ &times; gain &rarr; merge &rarr; transpose Out &rarr; EQ Out &times; gain Out. L'EQ viene dopo il transpose, quindi la curva si riferisce alle frequenze che si sentono.</p>
+            <h2>EQ</h2>
+            <p>Gli equalizzatori di X, Y e Out. Ogni sezione mostra lo spettro dal vivo (dopo l'EQ) con sopra la curva dell'EQ. Un clic la apre nell'editor, un clic sul nome della sezione la richiude. Nell'editor: trascina un nodo per frequenza e guadagno, rotella per il Q, doppio clic per riportare la banda al default, <kbd>Alt</kbd>+clic per accenderla/spegnerla, clic destro per il tipo (banda 1: low cut / low shelf, banda 5: high shelf / high cut) e la pendenza del cut (12, 24, 48 dB/ott). La tabella sotto il grafico modifica gli stessi valori da tastiera. La curva totale &egrave; limitata a +12 dB.</p>
+            <p>In fondo: una copia del selettore del merge (con &#9998;), dello slider mix e gli 8 parametri p1..p8 del merge, con i nomi che gli d&agrave; lo script.</p>
+        </section>
+
+        <section>
             <h2>Effects</h2>
             <p>to do</p>
         </section>
@@ -117,12 +125,12 @@
                 </thead>
                 <tbody>
                     <tr>
-                        <td><kbd>D</kbd>, <kbd>M</kbd>, <kbd>E</kbd>, <kbd>F1</kbd></td>
-                        <td>Apri rispettivamente i pannelli <i>Drag</i>, <i>Motion</i>, <i>Effects</i> e <i>Help</i></td>
+                        <td><kbd>D</kbd>, <kbd>M</kbd>, <kbd>S</kbd>, <kbd>Q</kbd>, <kbd>E</kbd>, <kbd>F1</kbd></td>
+                        <td>Apri rispettivamente i pannelli <i>Drag</i>, <i>Motion</i>, <i>Spectral</i>, <i>EQ</i>, <i>Effects</i> e <i>Help</i></td>
                     </tr>
                     <tr>
                         <td><kbd>Tab</kbd></td>
-                        <td>Scorri tra i pannelli <i>Drag</i>, <i>Motion</i> e <i>Effects</i></td>
+                        <td>Scorri tra i pannelli <i>Drag</i>, <i>Motion</i>, <i>Spectral</i>, <i>EQ</i>, <i>Effects</i> e <i>Help</i></td>
                     </tr>
                     <tr>
                         <td><kbd>X</kbd>, <kbd>Y</kbd></td>

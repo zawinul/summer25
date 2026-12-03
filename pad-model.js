@@ -223,9 +223,6 @@ padModel = (function () {
 		$('#delay-lopass-value').text(alphaToCutoff(lopass).toFixed(1) + ' Hz');
 		$('#delay-mix-value').text(mix.toFixed(3) + ' %');
 
-		$('#transpose-x-value').text(paramStore.get('transposeX'));
-		$('#transpose-y-value').text(paramStore.get('transposeY'));
-		$('#transpose-m-value').text(paramStore.get('transposeM'));
 		$('#pan-value').text(`L ${Math.round((1 - pan) * 100)}% / R ${Math.round(pan * 100)}%`);
 		vocoderOscillatorNode.port.postMessage({
 			type: 'set-delay', value: {
@@ -244,13 +241,20 @@ padModel = (function () {
 			}
 		});
 
-		vocoderWorker.postMessage({
-			type: 'set-status', data: {
-				transposeX: paramStore.get('transposeX'),
-				transposeY: paramStore.get('transposeY'),
-				transposeM: paramStore.get('transposeM'),
-			}
-		});
+		updateSpectralParams();
+	}
+
+	// transpose, gain ed EQ delle tre sezioni del tab spectral -> worker. Gira
+	// a ogni input dei controlli del tab (v. pad-view.js) e da
+	// updateEffectsParams (sendAllParameters, preset)
+	function updateSpectralParams() {
+		const data = {};
+		for (const s of ['X', 'Y', 'M']) {
+			data['transpose' + s] = paramStore.get('transpose' + s);
+			data['gain' + s] = paramStore.get('gain' + s);
+			data['eq' + s] = paramStore.get('eq' + s);
+		}
+		vocoderWorker.postMessage({ type: 'set-status', data });
 	}
 
 	return {
@@ -262,6 +266,7 @@ padModel = (function () {
 		forcePosition,
 		updateMotionParams,
 		updateEffectsParams,
+		updateSpectralParams,
 		getStatus: () => padStatus,
 		setStatus: x => Object.assign(padStatus, x),
 	}

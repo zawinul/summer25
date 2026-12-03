@@ -96,7 +96,7 @@ audioIn = (function () {
 			throw new Error('the audio input needs a secure context (https or localhost)');
 		stream = await _getStream(audioDevices.inputId());
 		if (!moduleLoaded) {
-			await audioContext.audioWorklet.addModule('audio-in.worklet.js');
+			await audioContext.audioWorklet.addModule(window.assetUrl('audio-in.worklet.js'));
 			moduleLoaded = true;
 		}
 		source = audioContext.createMediaStreamSource(stream);

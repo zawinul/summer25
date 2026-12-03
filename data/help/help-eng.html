@@ -94,6 +94,14 @@
         </section>
 
         <section>
+            <h2>Spectral</h2>
+            <p>Everything that works on the spectra before and after the combine. Three sections, <i>X</i>, <i>Y</i> and <i>Out</i> (the output of the combine): each has <i>transpose</i> (semitones), <i>gain</i> (dB, double click resets it) and a 5-band equalizer. The <i>Spectral</i> panel holds the <i>Gain</i> and <i>Transpose</i> boxes, one slider per section, and the <i>Merge</i> box; the equalizers are in the <i>EQ</i> panel (<kbd>Q</kbd>). The chain is: analysis &rarr; transpose &rarr; EQ &times; gain &rarr; combine &rarr; transpose Out &rarr; EQ Out &times; gain Out. The EQ comes after the transpose, so its curve refers to the frequencies you hear.</p>
+            <h2>EQ</h2>
+            <p>The equalizers of X, Y and Out. Each section shows its live spectrum (after the EQ) with the EQ curve on top. Click it to open the editor; click the section title to close it. In the editor: drag a node to set frequency and gain, mouse wheel for Q, double click to reset the band, <kbd>Alt</kbd>+click to switch it on/off, right click for the type (band 1: low cut / low shelf, band 5: high shelf / high cut) and the cut slope (12, 24, 48 dB/oct). The table below the graph edits the same values from the keyboard. The total curve is limited to +12 dB.</p>
+            <p>At the bottom: a copy of the combine mode selector (with &#9998;), of the mix slider and the 8 parameters p1..p8 of the combine, labelled with the names the script gives them.</p>
+        </section>
+
+        <section>
             <h2>Effects</h2>
             <p>to do</p>
         </section>
@@ -117,12 +125,12 @@
                 </thead>
                 <tbody>
                     <tr>
-                        <td><kbd>D</kbd>, <kbd>M</kbd>, <kbd>E</kbd>, <kbd>F1</kbd></td>
-                        <td>Open the <i>Drag</i>, <i>Motion</i>, <i>Effects</i>, and <i>Help</i> panels, respectively</td>
+                        <td><kbd>D</kbd>, <kbd>M</kbd>, <kbd>S</kbd>, <kbd>Q</kbd>, <kbd>E</kbd>, <kbd>F1</kbd></td>
+                        <td>Open the <i>Drag</i>, <i>Motion</i>, <i>Spectral</i>, <i>EQ</i>, <i>Effects</i>, and <i>Help</i> panels, respectively</td>
                     </tr>
                     <tr>
                         <td><kbd>Tab</kbd></td>
-                        <td>Cycle through the <i>Drag</i>, <i>Motion</i>, and <i>Effects</i> panels</td>
+                        <td>Cycle through the <i>Drag</i>, <i>Motion</i>, <i>Spectral</i>, <i>EQ</i>, <i>Effects</i> and <i>Help</i> panels</td>
                     </tr>
                     <tr>
                         <td><kbd>X</kbd>, <kbd>Y</kbd></td>

@@ -17,16 +17,12 @@ finisce nel preset; `effect.p1..p8` e `merge.p1..p8` sono già proxati da
 
 - **Solo MIDI in.** Niente MIDI out (quindi niente feedback a controller
   motorizzati/LED, niente clock in uscita).
-- **Spento di default.** `navigator.requestMIDIAccess()` si chiama **solo**
-  quando il MIDI serve davvero (§7): così all'avvio non compare nessun prompt
-  di permesso del browser.
-- **Linea guida: non occupare la porta MIDI se non la stiamo usando.** Su
-  Windows una porta aperta da Summer25 è tolta a Reaper o a qualunque altro
-  programma (§2.3). La porta si apre quando qualcosa la usa e si rilascia
-  appena nessuno la usa più (§7.2).
-- **La mappatura non sta nei preset.** Il preset dice solo *se* usa il MIDI
-  (`useMidi`); gli abbinamenti controllo → parametro sono della macchina, non
-  del suono (§5.6).
+- **Spento a ogni avvio.** Lo accende l'utente (§7.2);
+  `navigator.requestMIDIAccess()` si chiama solo allora o all'apertura della
+  modale: così all'avvio non compare nessun prompt di permesso del browser.
+- **Il MIDI non dipende dal preset.** Niente nel preset dice se o come usare
+  il MIDI: porta, canale e abbinamenti controllo → parametro sono della
+  macchina, non del suono (§5.6).
 - Due casi d'uso da supportare entrambi:
   - hardware: **Akai MPK mini mk3** collegato via USB;
   - DAW: **Reaper** che manda CC/note/automazione al browser.
@@ -84,15 +80,15 @@ Sono i punti che più facilmente fanno sembrare "rotta" l'implementazione.
 
 Un piccolo pannello/bottone "MIDI" nella UI desktop con:
 
-- stato: `off` / `auto` in attesa (porta chiusa) / porta aperta / porta
-  assente o occupata (colore o icona), v. §7.2;
+- stato: spento / porta aperta / acceso ma porta da scegliere, assente o
+  occupata (colore), v. §7.2;
 - un **LED di attività** che lampeggia a ogni messaggio ricevuto (utilissimo
   per capire subito se il problema è "non arriva niente" o "arriva ma non è
   mappato");
 - click → apre la modale.
 
 Con `?nomidi`, e sempre nella situazione `mobile`, il pannello non c'è
-(v. §7.4).
+(v. §7.3).
 
 ### 3.2 Modale
 
@@ -100,8 +96,8 @@ Costruita con `view.openModal()` come le altre. Contenuto:
 
 | Campo | Note |
 |---|---|
-| Modo | `off` / `auto` / `on` (v. §7.2) |
-| Porta di ingresso | `<select>` con gli `input` di `MIDIAccess`, aggiornata sull'evento `statechange` (hot-plug). Una porta salvata ma assente resta in lista come "(non collegata)" |
+| MIDI | checkbox "on" + stato (v. §7.2) |
+| Porta di ingresso | `<select>` con gli `input` di `MIDIAccess`, aggiornata sull'evento `statechange` (hot-plug). Una porta salvata ma assente resta in lista come "(non collegata)"; senza porta mai scelta mostra "(choose a port)", evidenziato se il MIDI è acceso |
 | Canale | `Omni` oppure 1..16 (v. §4.2) |
 | Monitor | ultime ~10 righe ricevute (`CC 74 ch1 = 63`, `NoteOn 60 v100`…): serve sia per il debug sia per scoprire cosa manda un controller |
 | Mappatura | tabella, una riga per abbinamento (v. §5); indicazione "standard" / "modificata" |
@@ -148,9 +144,7 @@ fonde tutti i canali — per la prima versione accettabile.
 	// type:  'cc' | 'pitchbend' | (futuro) 'nrpn'
 	// mode:  'abs7' | (futuro) 'abs14' | 'rel-2c' | 'rel-bin' | 'rel-sign'
 	target: 'merge-mix',       // nome nel paramStore
-	min: 0, max: 1,            // sottointervallo del range del controllo (default: tutto)
-	invert: false,
-	pickup: false              // v. §5.4
+	min: 0, max: 1             // sottointervallo del range del controllo (default: tutto)
 }
 ```
 
@@ -214,18 +208,14 @@ sempre `merge.p3`, ma è l'effetto/merge del preset a decidere cosa `p3`
 significa (e `init` può rinominarlo). Per questo conviene che la mappatura
 standard dedichi i knob ai p1..p8 più che a parametri fissi.
 
-### 5.4 Salti di valore (pickup)
+### 5.4 Salti di valore
 
 Quando si carica un preset, o si muove uno slider col mouse, il knob fisico
-resta dov'era: al primo tocco il parametro **salta**. Due strategie, per riga:
-
-- `pickup: false` (default): salto immediato;
-- `pickup: true` ("soft takeover"): il MIDI viene ignorato finché il knob non
-  "raggiunge" il valore corrente del parametro, poi lo aggancia.
-
-Con Reaper (automazione che manda valori assoluti) il salto è quello che si
-vuole; con l'hardware il pickup è più musicale. Senza MIDI out non si può
-riallineare il controller, quindi è l'unico rimedio.
+resta dov'era: al primo tocco il parametro **salta**. È il comportamento
+voluto: le colonne `inv` e `pickup` (inversione e soft takeover per riga)
+sono state tolte il 2026-11-29 per semplificare; per invertire basta
+scambiare `min` e `max`. Righe salvate con `invert`/`pickup` li perdono
+alla prima lettura.
 
 ### 5.5 Learn
 
@@ -257,7 +247,7 @@ La mappatura **non** si salva nei preset.
   standard" ci torna.
 - **Corrente**: quella in uso, standard o modificata con learn o a mano.
   **Deciso**: la si tiene nel `localStorage` (chiave `summer25-midi`, insieme
-  a modo, porta e canale; la standard si salva come `null`, cosi' un suo
+  a porta e canale; la standard si salva come `null`, cosi' un suo
   ritocco nel codice arriva a chi non l'ha modificata), così una
   modifica sopravvive al ricaricamento della pagina senza passare da un file.
   Il `localStorage` è per browser e per origin: Live Server su `:5501`, la
@@ -269,7 +259,7 @@ La mappatura **non** si salva nei preset.
   macchine/origin.
 
 Negli stessi dati locali (non nei preset) vanno anche le impostazioni di
-dispositivo: modo (§7.2), nome della porta, canale.
+dispositivo: nome della porta, canale. Lo stato acceso/spento no (§7.2).
 
 ## 6. Stato MIDI per gli script custom
 
@@ -361,128 +351,73 @@ ripete a ogni campione / frame.
   (v. `AUDIO.md`): la latenza è quella della coda, decine o centinaia di ms.
   Adatto a cose timbriche lente, non a trigger ritmici. Va scritto nell'help.
 
-## 7. Preset e uso della porta
+## 7. Acceso / spento e uso della porta
 
-### 7.1 Cosa si salva: solo `useMidi`
+**Semplificato il 2026-11-29**: il MIDI è funzione solo dello stato
+dell'app, non del preset. Sono spariti il modo `off`/`auto`/`on`, il
+`useMidi` del preset e l'avviso "questo preset usa il MIDI".
 
-Nessuna mappatura, nessun nome di porta, nessun canale nei preset: sono dati
-della macchina (§5.6). Si salva solo **se il MIDI serve**, in tre punti:
+### 7.1 `useMidi` degli script
+
+Resta solo nel documento di effetto e merge (non nel preset):
 
 ```yaml
-# preset .s25 (YAML), accanto a par/effect/merge
-useMidi: true
 effect:
   name: note-gate
-  description: ...
   useMidi: true         # questo effetto legge `midi` nei suoi script
   scripts: { ... }
-merge:
-  name: follow-key
-  useMidi: false
-  scripts: { ... }
 ```
 
-- `useMidi` **del preset**: il suono è pensato per essere suonato col
-  controller anche senza script MIDI (es. X/Y dal joystick, volume dal
-  knob), cioè gli servono solo i parametri mappati.
-- `useMidi` **dell'effetto / del merge**: i suoi script leggono `midi`.
-  Viaggia col documento dello script, quindi anche nei preset di libreria
-  (`effect-presets.yaml`, preset utente degli editor) e nei `.s25` che
-  incorporano il codice (`effect`/`merge`, v. `saveBytes`). Nell'editor è
-  una checkbox accanto alla descrizione.
-- Assente = `false`: tutti i preset e gli script esistenti non usano il MIDI,
-  senza bisogno di migrazione. `version` resta 3.
-
-Il bisogno effettivo di MIDI è
-
-```
-serveMidi = preset.useMidi || effect.useMidi || merge.useMidi
-```
-
-ricalcolato a ogni caricamento di preset **e** a ogni cambio di effetto o
-merge dagli editor (scegliere "note-gate" nel select basta a far servire il
-MIDI).
+Viaggia col documento dello script, quindi anche nei preset di libreria
+(`effect-presets.yaml`, `merge-presets.yaml`, preset utente degli editor) e
+nei `.s25` che incorporano il codice. Nell'editor è una checkbox accanto
+alla descrizione. **Non apre la porta**: decide solo a quali script va lo
+stato MIDI quando il MIDI è acceso (`midiModel.setNeed`). Assente = `false`.
 
 Aiuto contro le dimenticanze: se lo script contiene l'identificatore `midi`
-(regex `midi`) e la checkbox è spenta, l'editor lo segnala al commit.
-**Deciso**: checkbox esplicita, la regex serve solo per l'avviso (non si è
-scelto di ricavare `useMidi` dal testo: un commento che nomina "midi"
-aprirebbe la porta).
+(regex `\bmidi\b`) e la checkbox è spenta, l'editor lo segnala al commit.
 
-### 7.2 Modo MIDI: off / auto / on
+Un `.s25` vecchio con `useMidi: true` al primo livello si carica senza
+errori: il campo si ignora e non viene più riscritto.
 
-Per rispettare "non occupare la porta se non la usiamo" senza chiedere
-conferme di continuo, al posto di un on/off secco propongo un **modo**
-globale (nei dati locali, §5.6):
+### 7.2 Acceso / spento
 
-| Modo | Porta aperta quando | Uso tipico |
-|---|---|---|
-| `off` | mai | nessun controller, o porta lasciata a Reaper |
-| `auto` | solo mentre `serveMidi` è vero | uso normale: i preset "MIDI" lo attivano da soli, gli altri lasciano la porta libera |
-| `on` | sempre | suonare col controller *qualsiasi* preset (volume, pad, p1..p8 dalla mappatura standard) |
+- Il MIDI è **acceso o spento**; acceso vuol dire porta d'ingresso aperta.
+  Si accende e spegne dalla checkbox "on" in cima alla modale.
+- **All'avvio è sempre spento**: lo stato acceso/spento vive solo in memoria
+  (`midiModel` `enabled`), non nel `localStorage` né nei preset. Riaprendo
+  l'app l'utente deve riaccenderlo a mano.
+- Tutto il resto (porta, canale, mappatura) sta nel `localStorage`
+  (`summer25-midi`, §5.6): alla riaccensione si riparte dall'ultimo setup.
+- **Prima accensione**: se non è mai stata scelta una porta, non se ne
+  indovina una. Il MIDI resta acceso ma in attesa (stato `missing`, "choose
+  an input port"), il `<select>` della porta mostra "(choose a port)" ed è
+  evidenziato; scegliendola, la porta si apre.
+- `requestMIDIAccess()` si chiama solo all'accensione o all'apertura della
+  modale (per elencare le porte): all'avvio nessun prompt di permesso.
+- Spegnere: `onmidimessage = null` + `input.close()` subito, e azzeramento
+  dello stato di §6.1 (le note tenute non esistono più per gli script).
+  **Verificato**: `close()` rilascia la porta e la si può riaprire, in
+  qualunque ordine rispetto a Reaper (§2.3).
+- Porta scelta **non presente** (controller staccato): il bottone lo
+  mostra, e quando il controller si ricollega (`statechange`) la porta si
+  riapre da sola se il MIDI è acceso.
 
-**Default: `auto`** (deciso). Rispetta comunque "di default non usa il
-MIDI": finché non si carica un preset, un effetto o un merge con `useMidi`
-non apre niente e non fa comparire il prompt di permesso del browser.
-
-Aprire e rilasciare:
-
-- apertura: `requestMIDIAccess()` (solo la prima volta), poi `open()` della
-  porta scelta per nome e `onmidimessage`;
-- rilascio: `onmidimessage = null` + `input.close()`, e azzeramento dello
-  stato di §6.1 (le note tenute non esistono più per gli script);
-- **verificato**: `close()` rilascia la porta e la si può riaprire, in
-  qualunque ordine rispetto a Reaper (§2.3). Sulla macchina di prova la
-  porta è comunque condivisa, quindi la linea guida non serve a lasciarla
-  libera per Reaper. Si tiene lo stesso, perché costa poco e vale su
-  macchine senza stack multi-client, e perché `auto` evita il prompt di
-  permesso finché il MIDI non serve;
-- piccolo ritardo (qualche secondo) prima di rilasciare, così passare da un
-  preset MIDI a un altro non chiude e riapre la porta in mezzo.
-
-### 7.3 Caricamento di un preset
-
-Con `useMidi` e il modo, il prompt richiesto in origine si riduce a un caso
-solo:
-
-| Modo | `serveMidi` | Cosa succede |
-|---|---|---|
-| `auto` | vero | apre la porta, nessuna domanda (la prima volta: prompt di permesso del browser) |
-| `auto` | falso | rilascia la porta |
-| `on` | qualsiasi | resta aperta |
-| `off` | falso | niente |
-| `off` | vero | **avviso non bloccante** nel pannello: "questo preset usa il MIDI — attiva", con un click si passa ad `auto` |
-
-Niente modale bloccante: il suono parte subito e l'utente decide se e quando.
-Il caso della porta diversa sparisce, perché la porta non è più nel preset.
-
-Porta scelta **non presente** (controller staccato): il pannello lo
-mostra, e quando il controller si ricollega (`statechange`) la porta si
-apre da sola se serve.
-
-Con `?nomidi` (e quindi su `mobile`) `useMidi` si ignora del tutto (§7.4).
-
-### 7.4 Parametro URL `?nomidi`
+### 7.3 Parametro URL `?nomidi`
 
 Esclude il MIDI per quella sessione, sullo stesso modello di `?norecord`:
 
 - letto in `app-shell.js` (`boot`) in `window.APP_NO_MIDI`;
 - **implicito nella situazione `mobile`**, come `norecord`:
   `window.APP_NO_MIDI = params.has('nomidi') || name == 'mobile'`;
-- effetto: modo forzato a `off` senza toccare il modo salvato nei dati
-  locali (togliere `?nomidi` riporta al modo di prima); `requestMIDIAccess()`
-  non viene mai chiamata, quindi nessun prompt di permesso e nessuna porta
-  occupata; pannello e modale nascosti (classe `no-midi` sul `body`, come
-  `no-record`); `useMidi` di preset/effetti/merge ignorato senza avviso;
+- effetto: il MIDI non si può accendere; `requestMIDIAccess()` non viene mai
+  chiamata; bottone e modale nascosti (classe `no-midi` sul `body`, come
+  `no-record`);
 - gli script che leggono `midi` continuano a funzionare: vedono lo stato
-  vuoto (`enabled: false`, nessuna nota, CC a zero). `useMidi` resta com'è
-  nei preset: risalvarli da una sessione `?nomidi` non lo perde;
-- quando lo si implementa, aggiungerlo alla tabella "Parametri URL" di
-  `AUDIO.md`.
+  vuoto (`enabled: false`, nessuna nota, CC a zero).
 
-Oltre al mobile serve per: provare un preset MIDI senza controller,
-lasciare la porta a Reaper senza cambiare il modo salvato, isolare il MIDI
-quando si cerca un problema di prestazioni (come `?noeffect`/`?nomerge`).
+Oltre al mobile serve per isolare il MIDI quando si cerca un problema di
+prestazioni (come `?noeffect`/`?nomerge`).
 
 ## 8. Futuro: 14 bit, NRPN, encoder relativi
 
@@ -494,8 +429,8 @@ Non nella prima versione, ma il formato di §5.1 ha già il campo `mode`:
 - **NRPN/RPN**: CC 99/98 (o 101/100) + data entry 6/38. Reaper li sa mandare.
 - **Encoder relativi** (knob senza fine corsa): tre codifiche comuni, da
   scegliere per riga — complemento a due (1..63 su, 127..65 giù), binary
-  offset (65 su, 63 giù), sign-magnitude. Con i relativi il pickup non
-  serve: si incrementa il valore corrente. I knob dell'MPK mini mk3 sono
+  offset (65 su, 63 giù), sign-magnitude. Con i relativi niente salti: si
+  incrementa il valore corrente. I knob dell'MPK mini mk3 sono
   encoder che l'editor Akai può mettere in modo assoluto (default) o
   relativo.
 - Il **pitch bend** è già a 14 bit: sfruttarlo per `targetx` dà già un'idea
@@ -505,11 +440,10 @@ Non nella prima versione, ma il formato di §5.1 ha già il campo `mode`:
 
 | File | Contenuto |
 |---|---|
-| `midi-model.js` | `requestMIDIAccess`, apertura porta per nome, hot-plug, parsing, filtro di canale, stato §6.1, mapping → `paramStore.set(..., {source:'midi'})` / `mousepad.setTarget`, coalescing e invio dello stato a worker e worklet, learn, calcolo di `serveMidi` e apertura/rilascio della porta secondo il modo (§7.2), dati locali (modo, porta, canale, mappatura corrente); in fase 2 import/export dei file di mappatura |
-| `midi-view.js` | pannello, LED, avviso "questo preset usa il MIDI", modale, tabella di mapping, monitor |
+| `midi-model.js` | `requestMIDIAccess`, apertura porta per nome, hot-plug, parsing, filtro di canale, stato §6.1, mapping → `paramStore.set(..., {source:'midi'})` / `mousepad.setTarget`, coalescing e invio dello stato a worker e worklet, learn, acceso/spento e apertura/rilascio della porta (§7.2), dati locali (porta, canale, mappatura corrente); in fase 2 import/export dei file di mappatura |
+| `midi-view.js` | pannello, LED, modale, tabella di mapping, monitor |
 
-Da toccare altrove: `app-shell.js` (`?nomidi`, §7.4), `model.js` (`saveBytes`/`restoreDataV2` per `useMidi` del
-preset), `custom-effect-edit.js`/`custom-merge-edit.js` (checkbox `useMidi`
+Da toccare altrove: `app-shell.js` (`?nomidi`, §7.3), `custom-effect-edit.js`/`custom-merge-edit.js` (checkbox `useMidi`
 nel documento dello script, avviso della regex, notifica al modulo MIDI quando
 cambia lo script in onda).
 
@@ -537,10 +471,8 @@ Scelte di dettaglio prese implementando:
 
 - il `<select>` delle porte chiede `requestMIDIAccess` all'apertura della
   modale (e' un gesto esplicito dell'utente), senza aprire porte;
-- `useMidi` del preset si spunta nella modale MIDI ("this preset uses MIDI")
-  e finisce nel `.s25` solo se vero;
 - le librerie di merge in `merge-presets.yaml` e di effetto in
-  `effect-presets.yaml` dichiarano `useMidi: true` nel preset;
+  `effect-presets.yaml` dichiarano `useMidi: true` nel preset di script;
 - l'avviso della regex (`\bmidi\b` negli script con la checkbox spenta)
   compare al Try, nella barra di stato dell'editor, senza bloccare;
 - i CC 120..127 (channel mode) non sono mappabili; il learn li ignora.
@@ -548,9 +480,10 @@ Scelte di dettaglio prese implementando:
 ## 10.1 Punti che erano aperti
 
 Decisi: mappatura fuori dai preset (standard nel codice, file di mappatura
-in fase 2); `useMidi` in preset, effetti e merge; niente occupazione della
-porta quando non serve; modo di default `auto`; checkbox esplicita per
-`useMidi` degli script; `?nomidi`, implicito su mobile (§7.4).
+in fase 2); `useMidi` in effetti e merge; checkbox esplicita per `useMidi`
+degli script; `?nomidi`, implicito su mobile (§7.3). Il 2026-11-29 il
+modo `off`/`auto`/`on` e il `useMidi` del preset sono stati sostituiti da un
+acceso/spento di sessione (§7).
 
 Verificato con `midi-test.html`: la porta dell'MPK è condivisa fra
 Summer25 e Reaper, e `close()` la rilascia davvero (§2.3, §7.2).

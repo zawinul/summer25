@@ -1,9 +1,10 @@
 // Worker per il vocoder - vocoder.js
 console.log('Vocoder Worker avviato');
-importScripts("fft.js");
-importScripts("common.js");
-importScripts("contour-key.js");
-importScripts("custom-merge.js");
+// stessa versione (?v=) con cui e' stato caricato il worker, v. assetUrl in app-shell.js
+importScripts("fft.js" + self.location.search);
+importScripts("common.js" + self.location.search);
+importScripts("contour-key.js" + self.location.search);
+importScripts("custom-merge.js" + self.location.search);
 
 // Frame chiesti dal worklet e non ancora consegnati. E' un contatore e non un
 // flag: con un booleano due richieste arrivate a ridosso l'una dell'altra
@@ -163,6 +164,14 @@ let inparams = {
 	transposeX: 0,
 	transposeY: 0,
 	transposeM: 0,
+
+	// tab spectral (v. spectral-spec.md): gain di sezione in dB ed EQ come JSON
+	gainX: 0,
+	gainY: 0,
+	gainM: 0,
+	eqX: eqDefaultJson(),
+	eqY: eqDefaultJson(),
+	eqM: eqDefaultJson(),
 }
 
 let outparams = {
@@ -181,6 +190,9 @@ let outparams = {
 
 
 let mergeFrameSpace;
+// uscita con una sola sorgente: copia del frame di X (o Y) su cui lavorano
+// transpose ed EQ di Out, cosi' non toccano anche il meter di X (o Y)
+let singleOutFrame;
 let emptyFrame;
 let emptyWave;
 let waveY, waveX;
@@ -208,6 +220,10 @@ async function init() {
 	outBuffer = new Float32Array(fftSize);
 
 	mergeFrameSpace = {
+		magnitudes: new Float32Array(fftSize / 2 + 1),
+		phaseDeviation: new Float32Array(fftSize / 2 + 1)
+	}
+	singleOutFrame = {
 		magnitudes: new Float32Array(fftSize / 2 + 1),
 		phaseDeviation: new Float32Array(fftSize / 2 + 1)
 	}
@@ -324,13 +340,15 @@ function graphPixelBand(p, size, minBand, maxBand) {
 	return minBand * Math.pow(maxBand / minBand, p / size);
 }
 
-function getGraphData(size, maxFreq, data) {
-	let ret = getGraphData.ret;
+// minFreq: estremo sinistro (default GRAPH_MIN_FREQ, i meter); id: chi chiede
+// (i meter o il tab spectral, con dimensioni diverse), ognuno col suo buffer
+function getGraphData(size, maxFreq, data, minFreq, id) {
+	let ret = getGraphData.rets[id || ''] = getGraphData.rets[id || ''] || {};
 	let bandCount = fftSize / 2 + 1;
 	let nyquist = bandToFrequency(bandCount - 1);
 	if (!(maxFreq > 0) || maxFreq > nyquist)
 		maxFreq = nyquist;
-	let minBand = GRAPH_MIN_FREQ / bandToFrequency(1);
+	let minBand = (minFreq > 0 ? minFreq : GRAPH_MIN_FREQ) / bandToFrequency(1);
 	let maxBand = Math.max(maxFreq / bandToFrequency(1), minBand * 2);
 
 	for (let key in data) {
@@ -379,7 +397,48 @@ function getGraphData(size, maxFreq, data) {
 	}
 	return ret;
 }
-getGraphData.ret = {};
+getGraphData.rets = {};
+
+// EQ + gain delle tre sezioni del tab spectral: una curva per bin, ricalcolata
+// solo quando cambia eqS o gainS (eqDirty, alzato da set-status). active false
+// = curva identica a 1, niente moltiplicazione
+const eqSections = {
+	X: { key: null, curve: null, active: false },
+	Y: { key: null, curve: null, active: false },
+	M: { key: null, curve: null, active: false },
+};
+let eqDirty = true;
+function updateEqCurves() {
+	for (const s in eqSections) {
+		const st = eqSections[s];
+		const text = inparams['eq' + s];
+		const gain = inparams['gain' + s];
+		const key = text + '|' + gain;
+		if (key == st.key)
+			continue;
+		st.key = key;
+		const eq = eqParse(text, msg => log(`eq${s}: ${msg}`));
+		if (!st.curve || st.curve.length != fftSize / 2 + 1)
+			st.curve = new Float32Array(fftSize / 2 + 1);
+		st.active = eqCurve(eq, gain, fftSize, sampleRate, st.curve);
+	}
+}
+
+function applyEq(s, mags) {
+	const st = eqSections[s];
+	if (!st.active)
+		return;
+	const c = st.curve;
+	for (let i = 0; i < c.length; i++)
+		mags[i] *= c[i];
+}
+
+function transposeFrame(frame, semitones) {
+	if (semitones == 0)
+		return;
+	const fact = Math.pow(2, semitones / 12);
+	transpose(frame.magnitudes, frame.phaseDeviation, f => f * fact);
+}
 
 let frameX, frameY, mergedFrame;
 function fillNextFrame(memory) {
@@ -390,23 +449,37 @@ function fillNextFrame(memory) {
 		drawData = { x: null, y: null, m: null, cx: null, cy: null, cm: null };
 		return;
 	}
+	if (eqDirty) {
+		eqDirty = false;
+		updateEqCurves();
+	}
 	frameX = waveX.getAnalizedFrame(outparams.posx + outparams.lfox, memory);
 	frameY = waveY.getAnalizedFrame(outparams.posy + outparams.lfoy, memory);
-	
-	
-	if (inparams.transposeX != 0) {
-		const fact = Math.pow(2, inparams.transposeX / 12);
-		transpose(frameX.magnitudes, frameX.phaseDeviation, f => f * fact);
+
+	// catena del tab spectral: transpose, poi EQ x gain (la curva si riferisce
+	// alle frequenze che si sentono). Il merge riceve i frame gia' equalizzati
+	// e i meter (drawData) li mostrano dopo l'EQ
+	if (waveX != emptyWave) {
+		transposeFrame(frameX, inparams.transposeX);
+		applyEq('X', frameX.magnitudes);
 	}
-	if (inparams.transposeY != 0) {
-		const fact = Math.pow(2, inparams.transposeY / 12);
-		transpose(frameY.magnitudes, frameY.phaseDeviation, f => f * fact);
+	if (waveY != emptyWave) {
+		transposeFrame(frameY, inparams.transposeY);
+		applyEq('Y', frameY.magnitudes);
 	}
 
 	// con una sola sorgente il merge non gira: drawData (i meter) va riempito
 	// qui, altrimenti resta null e i meter non si aggiornano mai
 	if (waveX == emptyWave || waveY == emptyWave) {
-		mergedFrame = waveX == emptyWave ? frameY : frameX;
+		const src = waveX == emptyWave ? frameY : frameX;
+		mergedFrame = src;
+		// transpose ed EQ di Out non devono toccare il frame della sorgente,
+		// che e' anche quello del suo meter
+		if (inparams.transposeM != 0 || eqSections.M.active) {
+			singleOutFrame.magnitudes.set(src.magnitudes);
+			singleOutFrame.phaseDeviation.set(src.phaseDeviation);
+			mergedFrame = singleOutFrame;
+		}
 		drawData = {
 			x: waveX == emptyWave ? null : frameX.magnitudes,
 			y: waveY == emptyWave ? null : frameY.magnitudes,
@@ -417,10 +490,8 @@ function fillNextFrame(memory) {
 	else
 		mergedFrame = mergeFrame(frameX, frameY);
 
-	if (inparams.transposeM != 0) {
-		const fact = Math.pow(2, inparams.transposeM / 12);
-		transpose(mergedFrame.magnitudes, mergedFrame.phaseDeviation, f => f * fact);
-	}
+	transposeFrame(mergedFrame, inparams.transposeM);
+	applyEq('M', mergedFrame.magnitudes);
 
 
 	// aggiustamenti per errori vari
@@ -752,6 +823,7 @@ self.onmessage = async function (event) {
 			else
 				inparams[k] = d.data[k];
 		}
+		eqDirty = true;
 		if (inparams.forcex) {
 			outparams.posx = inparams.targetx;
 			delete inparams.forcex;
@@ -793,9 +865,12 @@ self.onmessage = async function (event) {
 		// let m = mergedFrame ? mergedFrame.magnitudes : null;
 		if (drawData) {
 
-			let graphData = getGraphData(d.size, d.maxFreq, drawData);
+			// il tab spectral vuole solo gli spettri, non i contour
+			const src = d.id == 'spectral' ? { x: drawData.x, y: drawData.y, m: drawData.m } : drawData;
+			let graphData = getGraphData(d.size, d.maxFreq, src, d.minFreq, d.id);
 			self.postMessage({
 				type: 'graph-data',
+				id: d.id,
 				data: graphData,
 			});
 		}

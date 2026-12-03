@@ -150,7 +150,7 @@ Letti in `app-shell.js` (`boot`) tranne dove indicato.
 | `noeffect` | esclude del tutto `customEffect`: niente scriptlet compilati sul thread audio, pan cablato al suo posto |
 | `nomerge` | esclude del tutto `customMerge.doIt()`: crossfade cablato al suo posto |
 | `norecord` | disattiva il modulo di registrazione e il suo worklet. Implicito nella situazione mobile |
-| `nomidi` | esclude il MIDI per la sessione: niente `requestMIDIAccess` (quindi niente prompt di permesso ne' porta occupata), bottone MIDI nascosto, `useMidi` dei preset ignorato; il modo salvato non cambia. Gli script vedono `midi` vuoto. Implicito nella situazione mobile (v. `MIDI.md`) |
+| `nomidi` | esclude il MIDI per la sessione: niente `requestMIDIAccess` (quindi niente prompt di permesso ne' porta occupata), bottone MIDI nascosto, il MIDI non si puo' accendere. Gli script vedono `midi` vuoto. Implicito nella situazione mobile (v. `MIDI.md`) |
 
 `noeffect` e `nomerge` servono a isolare il costo degli scriptlet utente, che
 girano rispettivamente sul thread audio (a ogni blocco) e nel worker (a ogni

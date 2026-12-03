@@ -18,7 +18,6 @@
 				<button id="midi-button" class="midi-button midi-off" title="MIDI"><span class="midi-led"></span>MIDI</button>
 				<!-- ingresso e uscita di questa pagina (v. audio-devices.js). Nascosto su mobile -->
 				<button id="audio-button" class="audio-button">Audio</button>
-				<div class="midi-warning hidden">this preset uses MIDI <button class="midi-enable">enable</button></div>
 			</div>
 
 			<div class="control-group">
@@ -147,6 +146,8 @@
 
 			<button class="padmode pos on" data-mode="drag"><kbd>D</kbd> drag</button>
 			<button class="padmode motion" data-mode="motion"><kbd>M</kbd> motion</button>
+			<button class="padmode motion" data-mode="spectral"><kbd>S</kbd> spectral</button>
+			<button class="padmode motion" data-mode="eq"><kbd>Q</kbd> eq</button>
 			<button class="padmode motion" data-mode="effects"><kbd>E</kbd> effects</button>
 			<button class="padmode motion" data-mode="help"><kbd>F1</kbd> help</button>
 		</div>
@@ -272,37 +273,133 @@
 					</div>
 				</div>
 
-				<div class="effects-controls subpanel hideable no-fullscreen">
+				<!-- tab spectral: tre riquadri (gain, transpose, merge) - v.
+					spectral-spec.md e spectral-view.js -->
+				<div class="spectral-controls sp-tab subpanel hideable no-fullscreen">
 					<div class="content">
-						<h3>Transpose
-							<input type="checkbox" checked class="enable-feature transpose" dest="enable-transpose"
-								isBoolean>
-						</h3>
-						<input type="hidden" par="enable-transpose" value="true" isBoolean>
-						<div class="control-group">
-							<label>X</label>
-							<input type="range" par="transposeX" min="-12" max="12" value="0" step="0.05"
-								list="transpose-values">
-							<span class="text" id="transpose-x-value"></span>
-						</div>
-						<div class="control-group">
-							<label>Y</label>
-							<input type="range" par="transposeY" min="-12" max="12" value="0" step="0.05"
-								list="transpose-values">
-							<span class="text" id="transpose-y-value"></span>
-						</div>
-						<div class="control-group">
-							<label>Out</label>
-							<input type="range" par="transposeM" min="-12" max="12" value="0" step="0.05"
-								list="transpose-values">
-							<span class="text" id="transpose-m-value"></span>
-						</div>
+						<section class="sp-card sp-levels">
+							<header class="sp-card-head">
+								<span class="sp-card-title">Gain</span>
+								<span class="sp-card-unit">dB</span>
+							</header>
+							<div class="sp-card-body">
+								<span class="sp-chip">X</span>
+								<input type="range" par="gainX" min="-12" max="12" value="0" step="0.1"
+									list="spectral-gain-values" title="gain X (dB), double click = 0">
+								<span class="sp-val" data-show="gainX"></span>
+								<span class="sp-chip">Y</span>
+								<input type="range" par="gainY" min="-12" max="12" value="0" step="0.1"
+									list="spectral-gain-values" title="gain Y (dB), double click = 0">
+								<span class="sp-val" data-show="gainY"></span>
+								<span class="sp-chip">Out</span>
+								<input type="range" par="gainM" min="-12" max="12" value="0" step="0.1"
+									list="spectral-gain-values" title="gain Out (dB), double click = 0">
+								<span class="sp-val" data-show="gainM"></span>
+							</div>
+						</section>
+						<section class="sp-card sp-levels">
+							<header class="sp-card-head">
+								<span class="sp-card-title">Transpose</span>
+								<span class="sp-card-unit">semitones</span>
+							</header>
+							<div class="sp-card-body">
+								<span class="sp-chip">X</span>
+								<input type="range" par="transposeX" min="-12" max="12" value="0" step="0.05"
+									list="transpose-values" title="transpose X (semitones), double click = 0">
+								<span class="sp-val" data-show="transposeX"></span>
+								<span class="sp-chip">Y</span>
+								<input type="range" par="transposeY" min="-12" max="12" value="0" step="0.05"
+									list="transpose-values" title="transpose Y (semitones), double click = 0">
+								<span class="sp-val" data-show="transposeY"></span>
+								<span class="sp-chip">Out</span>
+								<input type="range" par="transposeM" min="-12" max="12" value="0" step="0.05"
+									list="transpose-values" title="transpose Out (semitones), double click = 0">
+								<span class="sp-val" data-show="transposeM"></span>
+							</div>
+						</section>
 
 						<datalist id="transpose-values">
 							<option value="-12" label="-12"></option>
 							<option value="0" label="0"></option>
 							<option value="12" label="12"></option>
 						</datalist>
+						<datalist id="spectral-gain-values">
+							<option value="-12"></option>
+							<option value="0"></option>
+							<option value="12"></option>
+						</datalist>
+
+						<!-- copie senza par: par-link dice quale controllo pilotano -->
+						<section class="sp-card sp-merge-card">
+							<header class="sp-card-head">
+								<span class="sp-card-title">Merge</span>
+							</header>
+							<div class="sp-card-body">
+								<div class="sp-merge">
+									<select par-link="merge-mode" title="combine mode"></select>
+									<button class="do-custom-edit" title="edit the combine scripts">✎</button>
+									<span class="sp-side">mix</span>
+									<span class="sp-chip">X</span>
+									<input type="range" par-link="merge-mix" title="mix">
+									<span class="sp-chip">Y</span>
+								</div>
+								<div class="sp-params"></div>
+								<datalist id="spectral-param-ticks">
+									<option value="0"></option>
+									<option value=".25"></option>
+									<option value=".5"></option>
+									<option value=".75"></option>
+									<option value="1"></option>
+								</datalist>
+							</div>
+						</section>
+					</div>
+				</div>
+
+				<!-- tab eq: gli equalizzatori di X, Y e Out a fisarmonica, gestiti
+					anch'essi da spectral-view.js -->
+				<div class="eq-controls sp-tab subpanel hideable no-fullscreen">
+					<div class="content">
+						<section class="sp-card sp-eq-card">
+							<header class="sp-card-head">
+								<span class="sp-card-title">EQ</span>
+								<span class="sp-card-unit">5 bands</span>
+							</header>
+							<div class="sp-card-body">
+								<div class="sp-section" data-sec="X">
+									<div class="sp-head" title="click to close the editor">
+										<span class="sp-chip">X</span>
+										<span class="sp-hint">click the curve to edit</span>
+										<input type="hidden" par="eqX" isString value='{"bypass":false,"bands":[{"on":true,"type":"lowshelf","freq":80,"gain":0,"q":0.7,"slope":12},{"on":true,"type":"peak","freq":250,"gain":0,"q":1},{"on":true,"type":"peak","freq":1000,"gain":0,"q":1},{"on":true,"type":"peak","freq":4000,"gain":0,"q":1},{"on":true,"type":"highshelf","freq":10000,"gain":0,"q":0.7,"slope":12}]}'>
+									</div>
+									<canvas class="sp-canvas" title="click to edit the equalizer"></canvas>
+									<div class="sp-values"></div>
+								</div>
+								<div class="sp-section" data-sec="Y">
+									<div class="sp-head" title="click to close the editor">
+										<span class="sp-chip">Y</span>
+										<span class="sp-hint">click the curve to edit</span>
+										<input type="hidden" par="eqY" isString value='{"bypass":false,"bands":[{"on":true,"type":"lowshelf","freq":80,"gain":0,"q":0.7,"slope":12},{"on":true,"type":"peak","freq":250,"gain":0,"q":1},{"on":true,"type":"peak","freq":1000,"gain":0,"q":1},{"on":true,"type":"peak","freq":4000,"gain":0,"q":1},{"on":true,"type":"highshelf","freq":10000,"gain":0,"q":0.7,"slope":12}]}'>
+									</div>
+									<canvas class="sp-canvas" title="click to edit the equalizer"></canvas>
+									<div class="sp-values"></div>
+								</div>
+								<div class="sp-section" data-sec="M">
+									<div class="sp-head" title="click to close the editor">
+										<span class="sp-chip">Out</span>
+										<span class="sp-hint">click the curve to edit</span>
+										<input type="hidden" par="eqM" isString value='{"bypass":false,"bands":[{"on":true,"type":"lowshelf","freq":80,"gain":0,"q":0.7,"slope":12},{"on":true,"type":"peak","freq":250,"gain":0,"q":1},{"on":true,"type":"peak","freq":1000,"gain":0,"q":1},{"on":true,"type":"peak","freq":4000,"gain":0,"q":1},{"on":true,"type":"highshelf","freq":10000,"gain":0,"q":0.7,"slope":12}]}'>
+									</div>
+									<canvas class="sp-canvas" title="click to edit the equalizer"></canvas>
+									<div class="sp-values"></div>
+								</div>
+							</div>
+						</section>
+					</div>
+				</div>
+
+				<div class="effects-controls subpanel hideable no-fullscreen">
+					<div class="content">
 						<h3>Audio process</h3>
 						<div class="control-group">
 							<label>Pan</label>

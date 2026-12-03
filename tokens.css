@@ -73,6 +73,20 @@
 	--paper-code-bg:          #f0f0e9;
 	--paper-code:             #a3402f;
 
+	/* tab spectral ed eq: riquadri con intestazione grigia come i bottoni dei
+	   modi (--padmode), targhette e slider col colore standard (--accent) */
+	--sp-on-chip:             #ffffff;
+	--sp-bg:                  #ffffff;
+	--sp-card:                #ffffff;
+	--sp-card-edge:           #c3cad4;
+	--sp-card-head:           #555555;
+	--sp-on-card-head:        #ffffff;
+	--sp-card-head-muted:     #a9b4c2;
+	--sp-ink:                 #1d2530;
+	--sp-ink-muted:           #5a6573;
+	--sp-val-bg:              #eef1f5;
+	--sp-rule:                #e1e5ea;
+
 	/* ombre */
 	--shadow-container:       0 4px 15px rgba(0, 0, 0, 0.1);
 	--shadow-modal:           0 4px 20px rgba(0, 0, 0, 0.3);
@@ -102,4 +116,6 @@
 	--font-mono:              "Courier New", Courier, monospace;
 	--font-ui:                Arial, Helvetica, sans-serif;
 	--font-paper-mono:        ui-monospace, SFMono-Regular, Consolas, "Courier New", monospace;
+	--font-sp:                "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+	--font-sp-mono:           "Cascadia Mono", "SF Mono", ui-monospace, Consolas, "Roboto Mono", monospace;
 }

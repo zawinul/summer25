@@ -5,18 +5,19 @@
 // arriva a worker/worklet via postMessage.
 //
 // Fa quattro cose:
-//   1. apre e rilascia la porta secondo il modo (off / auto / on) e il bisogno
-//      di MIDI del preset in onda (serveMidi = preset || effetto || merge),
-//      senza mai chiamare requestMIDIAccess finche' il MIDI non serve;
+//   1. apre la porta scelta mentre il MIDI e' acceso e la rilascia quando lo si
+//      spegne. Acceso/spento e' solo stato della sessione: all'avvio e' sempre
+//      spento, e requestMIDIAccess non si chiama finche' l'utente non lo accende
+//      o non apre la modale;
 //   2. tiene lo stato MIDI per gli script custom (note, cc, pitch bend, ...) e
 //      lo spedisce, coalescato, all'effetto (worklet) e al merge (worker);
 //   3. applica la mappatura controllo -> parametro (paramStore, o il target del
 //      pad per targetx/targety);
 //   4. learn: il prossimo CC / pitch bend ricevuto diventa la sorgente di una riga.
 //
-// Mappatura, modo, porta e canale sono dati della macchina, non del suono:
-// stanno nel localStorage (SETTINGS_KEY), mai nei preset. Il preset salva solo
-// se usa il MIDI (useMidi, v. model.js saveBytes/restoreDataV2).
+// Porta, canale e mappatura sono dati della macchina, non del suono: stanno nel
+// localStorage (SETTINGS_KEY), mai nei preset. Lo stato acceso/spento non si
+// salva da nessuna parte.
 
 midiModel = (function () {
 
@@ -27,10 +28,6 @@ midiModel = (function () {
 	}
 
 	const SETTINGS_KEY = 'summer25-midi';
-	const MODES = ['off', 'auto', 'on'];
-	// attesa prima di rilasciare la porta quando non serve piu': passando da un
-	// preset MIDI a un altro non la si chiude e riapre in mezzo
-	const RELEASE_DELAY = 3000;
 	// coalescing dello stato verso worker e worklet: un knob girato veloce manda
 	// 50-100 CC/s e ogni spedizione fa girare onChange. Timer e non rAF: col tab
 	// in background (guidato da Reaper) rAF si ferma
@@ -41,9 +38,6 @@ midiModel = (function () {
 	// messaggi dalla stessa sorgente prima che il learn la accetti: un knob che
 	// trema o un DAW che manda automazione di continuo non vincono al primo colpo
 	const LEARN_MIN_MESSAGES = 2;
-	// soft takeover: il knob aggancia il parametro quando ci passa sopra, o ci
-	// arriva entro questa frazione del range
-	const PICKUP_TOLERANCE = .02;
 
 	const noMidi = !!window.APP_NO_MIDI;
 
@@ -54,9 +48,7 @@ midiModel = (function () {
 			source: { type, number, channel: null, mode: type == 'pitchbend' ? 'abs14' : 'abs7' },
 			target,
 			min: null,			// null = il min/max del controllo [par]
-			max: null,
-			invert: false,
-			pickup: false
+			max: null
 		};
 	}
 
@@ -101,9 +93,7 @@ midiModel = (function () {
 			},
 			target: String(r.target || ''),
 			min: _num(r.min, null),
-			max: _num(r.max, null),
-			invert: !!r.invert,
-			pickup: !!r.pickup
+			max: _num(r.max, null)
 		};
 	}
 
@@ -114,7 +104,7 @@ midiModel = (function () {
 	// ------------------------------------------------------------ dati locali
 
 	function _defaultSettings() {
-		return { mode: 'auto', port: '', channel: 0, mapping: null };
+		return { port: '', channel: 0, mapping: null };
 	}
 
 	function _loadSettings() {
@@ -122,8 +112,6 @@ midiModel = (function () {
 		try {
 			const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY));
 			if (saved) {
-				if (MODES.indexOf(saved.mode) >= 0)
-					s.mode = saved.mode;
 				s.port = String(saved.port || '');
 				const ch = _num(saved.channel, 0) | 0;
 				s.channel = ch >= 1 && ch <= 16 ? ch : 0;
@@ -140,7 +128,6 @@ midiModel = (function () {
 	function _saveSettings() {
 		try {
 			localStorage.setItem(SETTINGS_KEY, JSON.stringify({
-				mode: settings.mode,
 				port: settings.port,
 				channel: settings.channel,
 				// la standard non si salva: cosi' un suo ritocco nel codice arriva a
@@ -179,24 +166,18 @@ midiModel = (function () {
 	let accessError = '';
 	let input = null;				// porta aperta, null se nessuna
 	let openError = '';
-	let releaseTimer = 0;
+	let enabled = false;			// MIDI acceso: solo in memoria, all'avvio spento
 	let syncing = false;
 	let resyncPending = false;
 
-	// chi ha bisogno del MIDI: il preset (useMidi del .s25), l'effetto e il merge
-	// in onda (useMidi del loro documento)
-	const needs = { preset: false, effect: false, merge: false };
+	// chi legge lo stato MIDI: l'effetto e il merge in onda (useMidi del loro
+	// documento). Non decide l'apertura della porta, solo a chi va lo stato
+	const needs = { effect: false, merge: false };
 
 	let stateDirty = false;
 	let flushTimer = 0;
 
 	let listeners = [];
-
-	// pickup (per indice di riga): agganciata, ultimo valore arrivato dal knob,
-	// ultimo valore mandato al parametro
-	let caught = [];
-	let lastIncoming = [];
-	let lastSent = [];
 
 	let learn = null;				// { index, counts, timer }
 
@@ -217,14 +198,8 @@ midiModel = (function () {
 
 	// ------------------------------------------------------------ porta
 
-	function serveMidi() {
-		return needs.preset || needs.effect || needs.merge;
-	}
-
 	function _wantOpen() {
-		if (noMidi)
-			return false;
-		return settings.mode == 'on' || (settings.mode == 'auto' && serveMidi());
+		return !noMidi && enabled;
 	}
 
 	async function _ensureAccess() {
@@ -253,13 +228,8 @@ midiModel = (function () {
 	}
 
 	function _findPort() {
+		// nessuna porta scelta: la sceglie l'utente nella modale, non si indovina
 		const ports = Array.from(access.inputs.values());
-		// primo avvio: nessuna porta scelta, si prende la prima che c'e'
-		if (!settings.port && ports.length) {
-			settings.port = ports[0].name;
-			_saveSettings();
-			_notify('ports');
-		}
 		return ports.find(p => p.name == settings.port && p.state == 'connected') || null;
 	}
 
@@ -285,11 +255,10 @@ midiModel = (function () {
 
 	async function _syncPortOnce() {
 		if (!_wantOpen()) {
-			_scheduleRelease();
+			if (input)
+				_closeInput();
 			return;
 		}
-		clearTimeout(releaseTimer);
-		releaseTimer = 0;
 		if (!(await _ensureAccess()))
 			return;
 
@@ -320,18 +289,6 @@ midiModel = (function () {
 		state.enabled = true;
 		_markStateDirty();
 		log(`porta aperta: ${input.name}`);
-	}
-
-	function _scheduleRelease() {
-		if (!input || releaseTimer)
-			return;
-		releaseTimer = setTimeout(() => {
-			releaseTimer = 0;
-			if (_wantOpen() || !input)
-				return;
-			_closeInput();
-			_notify('status');
-		}, RELEASE_DELAY);
 	}
 
 	function _closeInput() {
@@ -513,59 +470,28 @@ midiModel = (function () {
 		if (ev.type == 'cc' && ev.number >= 120)
 			return;			// channel mode message, non controlli
 		const norm = ev.type == 'cc' ? ev.value / 127 : ev.value / 16383;
-		for (let i = 0; i < mapping.length; i++) {
-			const r = mapping[i];
+		for (let r of mapping) {
 			const s = r.source;
 			if (s.type != ev.type || (s.type == 'cc' && s.number != ev.number))
 				continue;
 			// una riga col suo canale ignora il filtro globale
 			if (s.channel ? s.channel != ev.channel : !passes)
 				continue;
-			_applyRow(i, r, norm);
+			_applyRow(r, norm);
 		}
 	}
 
-	function _applyRow(i, r, norm) {
+	function _applyRow(r, norm) {
 		const range = targetRange(r.target);
 		if (!range)
 			return;
 		const lo = r.min === null ? range.min : r.min;
 		const hi = r.max === null ? range.max : r.max;
-		let v = lo + (r.invert ? 1 - norm : norm) * (hi - lo);
+		let v = lo + norm * (hi - lo);
 		if (range.step > 0)
 			v = range.min + Math.round((v - range.min) / range.step) * range.step;
 		v = Math.min(range.max, Math.max(range.min, parseFloat(v.toFixed(6))));
-
-		if (r.pickup && !_pickup(i, r, v, range))
-			return;
-		lastSent[i] = v;
 		_setTarget(r.target, v);
-	}
-
-	function _pickup(i, r, v, range) {
-		const prev = lastIncoming[i];
-		lastIncoming[i] = v;
-		if (caught[i])
-			return true;
-		const cur = Number(paramStore.get(r.target));
-		if (!isFinite(cur))
-			return caught[i] = true;
-		const tol = PICKUP_TOLERANCE * (range.max - range.min);
-		if (Math.abs(v - cur) <= tol || (prev !== undefined && (prev - cur) * (v - cur) <= 0))
-			return caught[i] = true;
-		return false;
-	}
-
-	// il parametro e' stato mosso da altro (mouse, preset, altro knob): chi
-	// fa pickup su di lui va riagganciato. Il confronto col valore e' perche'
-	// anche un nostro set torna qui, con la source degli editor custom
-	function _onParamStoreChange(name, value, meta) {
-		if (meta.source == 'midi')
-			return;
-		for (let i = 0; i < mapping.length; i++) {
-			if (mapping[i].target == name && Math.abs(value - lastSent[i]) > 1e-6)
-				caught[i] = false;
-		}
 	}
 
 	// il pad si muove come col mouse: MIDI sposta il target, poi traction e
@@ -651,9 +577,6 @@ midiModel = (function () {
 	// ------------------------------------------------------------ modifica della mappatura
 
 	function _mappingChanged() {
-		caught = [];
-		lastIncoming = [];
-		lastSent = [];
 		_saveSettings();
 		_notify('mapping');
 	}
@@ -697,14 +620,17 @@ midiModel = (function () {
 	// ------------------------------------------------------------ impostazioni
 
 	function getSettings() {
-		return { mode: settings.mode, port: settings.port, channel: settings.channel };
+		return { enabled, port: settings.port, channel: settings.channel };
 	}
 
-	function setMode(mode) {
-		if (MODES.indexOf(mode) < 0 || mode == settings.mode)
+	// acceso/spento. Senza porta scelta resta acceso ma in attesa: lo stato
+	// 'missing' chiede di sceglierla, e setPort la apre
+	function setEnabled(value) {
+		value = !!value && !noMidi;
+		if (value == enabled)
 			return;
-		settings.mode = mode;
-		_saveSettings();
+		enabled = value;
+		log(enabled ? 'MIDI acceso' : 'MIDI spento');
 		_syncPort();
 		_notify('status');
 	}
@@ -741,7 +667,7 @@ midiModel = (function () {
 	}
 
 	// la modale e' aperta: l'utente vuole vedere le porte, e' il momento giusto
-	// per chiedere il permesso anche se nessun preset usa il MIDI
+	// per chiedere il permesso anche col MIDI spento
 	async function requestAccess() {
 		if (noMidi)
 			return false;
@@ -751,56 +677,46 @@ midiModel = (function () {
 	}
 
 	function getStatus() {
-		const need = serveMidi();
 		let st, reason = '';
 		if (noMidi)
 			st = 'off';
 		else if (input)
 			st = 'open';
-		else if (!_wantOpen())
-			st = settings.mode == 'off' ? 'off' : 'idle';
+		else if (!enabled)
+			st = 'off';
 		else {
 			st = 'missing';
 			reason = accessError || openError
-				|| (settings.port ? `"${settings.port}" not connected` : 'no MIDI input found');
+				|| (settings.port ? `"${settings.port}" not connected` : 'choose an input port');
 		}
 		return {
 			state: st,
-			mode: settings.mode,
-			need,
-			// modo off ma il preset usa il MIDI: avviso non bloccante (sez. 7.3)
-			warn: !noMidi && settings.mode == 'off' && need,
+			enabled,
+			// acceso ma senza porta scelta: la modale evidenzia il select
+			needPort: enabled && !settings.port,
 			port: input ? input.name : settings.port,
 			reason
 		};
 	}
 
-	// ------------------------------------------------------------ bisogno di MIDI
+	// ------------------------------------------------------------ chi legge lo stato
 
-	// who: 'preset' | 'effect' | 'merge'
+	// who: 'effect' | 'merge'
 	function setNeed(who, value) {
 		value = !!value;
 		if (needs[who] === value)
 			return;
 		needs[who] = value;
 		// uno script che comincia a leggere midi deve ricevere subito lo stato intero
-		if (value && who != 'preset')
+		if (value)
 			_markStateDirty();
-		_syncPort();
-		_notify('status');
-	}
-
-	function getPresetUseMidi() {
-		return needs.preset;
 	}
 
 	// ------------------------------------------------------------ init
 
 	function init() {
-		paramStore.subscribe(_onParamStoreChange);
 		if (noMidi)
 			log('MIDI escluso (?nomidi o situazione mobile)');
-		_syncPort();
 	}
 
 	return {
@@ -808,13 +724,12 @@ midiModel = (function () {
 		subscribe,
 		getStatus,
 		getSettings,
-		setMode,
+		setEnabled,
 		setPort,
 		setChannel,
 		getPorts,
 		requestAccess,
 		setNeed,
-		getPresetUseMidi,
 		requestFlush,
 		getTargets,
 		targetRange,
@@ -827,7 +742,6 @@ midiModel = (function () {
 		startLearn,
 		cancelLearn,
 		getLearnIndex,
-		serveMidi,
 		isDisabled: () => noMidi,
 	};
 

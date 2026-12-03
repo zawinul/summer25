@@ -2,11 +2,11 @@
 //
 // midi-view — la faccia del modulo MIDI (v. midi-model.js e MIDI.md sez. 3):
 // il bottone "MIDI" nella videata principale (colore = stato della porta, LED
-// di attivita'), l'avviso "questo preset usa il MIDI" col modo off, e la
-// modale con modo, porta, canale, mappatura, learn e monitor.
+// di attivita') e la modale con acceso/spento, porta, canale, mappatura,
+// learn e monitor.
 //
 // Con ?nomidi (e quindi su mobile) non si inizializza nemmeno: il body ha la
-// classe no-midi e il CSS nasconde bottone e avviso.
+// classe no-midi e il CSS nasconde il bottone.
 
 midiView = (function () {
 
@@ -28,7 +28,6 @@ midiView = (function () {
 		if (midiModel.isDisabled())
 			return;
 		$('#midi-button').on('click', open);
-		$('.midi-enable').on('click', () => midiModel.setMode('auto'));
 		midiModel.subscribe(_onModel);
 		// Esc annulla un learn in corso, prima che chiuda qualunque altra cosa
 		document.addEventListener('keydown', evt => {
@@ -60,7 +59,6 @@ midiView = (function () {
 	function _statusText(st) {
 		switch (st.state) {
 			case 'open': return `MIDI: ${st.port}`;
-			case 'idle': return 'MIDI auto: port released, the current preset does not use MIDI';
 			case 'missing': return `MIDI: ${st.reason}`;
 			default: return 'MIDI off';
 		}
@@ -69,10 +67,9 @@ midiView = (function () {
 	function _refreshPanel() {
 		const st = midiModel.getStatus();
 		$('#midi-button')
-			.removeClass('midi-off midi-idle midi-open midi-missing')
+			.removeClass('midi-off midi-open midi-missing')
 			.addClass('midi-' + st.state)
 			.attr('title', _statusText(st));
-		$('.midi-warning').toggleClass('hidden', !st.warn);
 	}
 
 	// LED di attivita': lampeggia a ogni messaggio, anche se filtrato o non
@@ -122,7 +119,7 @@ midiView = (function () {
 		_renderMapping();
 		$('.mm-monitor', $modal).text(monitorLines.join('\n'));
 		// l'utente ha aperto la modale MIDI: chiedere il permesso (per elencare
-		// le porte) adesso e' atteso, anche se nessun preset usa il MIDI
+		// le porte) adesso e' atteso, anche col MIDI spento
 		if (await midiModel.requestAccess())
 			_refreshPorts();
 	}
@@ -130,29 +127,22 @@ midiView = (function () {
 	function _build() {
 		const m = $(`<div class="midi-modal">
 			<div class="mm-grid">
-				<label>mode</label>
+				<label>MIDI</label>
 				<div>
-					<select class="mm-mode">
-						<option value="off">off - never open the port</option>
-						<option value="auto">auto - open it while the preset uses MIDI</option>
-						<option value="on">on - always open</option>
-					</select>
+					<label class="mm-inline"><input type="checkbox" class="mm-enabled"> on</label>
 					<span class="mm-status"></span>
 				</div>
 				<label>input port</label>
 				<div><select class="mm-port"></select></div>
 				<label>channel</label>
 				<div><select class="mm-channel"></select></div>
-				<label>preset</label>
-				<div><label class="mm-inline"><input type="checkbox" class="mm-preset-use"> this preset uses MIDI (saved with the preset)</label></div>
 			</div>
 			<div class="mm-section">mapping <span class="mm-standard"></span></div>
 			<div class="mm-map-wrap">
 				<table class="mm-map">
 					<thead><tr>
 						<th>source</th><th>#</th><th title="empty = the channel above">ch</th><th>parameter</th>
-						<th>min</th><th>max</th><th title="invert">inv</th>
-						<th title="soft takeover: ignore the knob until it reaches the current value">pickup</th>
+						<th>min</th><th>max</th>
 						<th></th><th></th>
 					</tr></thead>
 					<tbody></tbody>
@@ -171,17 +161,14 @@ midiView = (function () {
 		for (let i = 1; i <= 16; i++)
 			$('<option></option>').attr('value', i).text(i).appendTo(channel);
 
-		$('.mm-mode', m).on('change', function () {
-			midiModel.setMode($(this).val());
+		$('.mm-enabled', m).on('change', function () {
+			midiModel.setEnabled(this.checked);
 		});
 		$('.mm-port', m).on('change', function () {
 			midiModel.setPort($(this).val());
 		});
 		channel.on('change', function () {
 			midiModel.setChannel($(this).val());
-		});
-		$('.mm-preset-use', m).on('change', function () {
-			midiModel.setNeed('preset', this.checked);
 		});
 		$('.mm-add', m).on('click', () => midiModel.addRow());
 		$('.mm-reset', m).on('click', () => midiModel.resetMapping());
@@ -206,10 +193,11 @@ midiView = (function () {
 			return;
 		const s = midiModel.getSettings();
 		const st = midiModel.getStatus();
-		$('.mm-mode', $modal).val(s.mode);
+		$('.mm-enabled', $modal).prop('checked', s.enabled);
 		$('.mm-channel', $modal).val(String(s.channel));
 		$('.mm-status', $modal).text(_statusText(st)).attr('class', 'mm-status mm-' + st.state);
-		$('.mm-preset-use', $modal).prop('checked', midiModel.getPresetUseMidi());
+		// acceso senza porta mai scelta: la porta va scelta adesso
+		$('.mm-port', $modal).toggleClass('mm-need-port', st.needPort);
 	}
 
 	function _refreshPorts() {
@@ -217,13 +205,17 @@ midiView = (function () {
 			return;
 		const select = $('.mm-port', $modal).empty();
 		const ports = midiModel.getPorts();
+		const port = midiModel.getSettings().port;
 		if (!ports.length)
 			$('<option value="">(no MIDI input)</option>').appendTo(select);
+		// nessuna porta scelta: niente preselezione, la sceglie l'utente
+		else if (!port)
+			$('<option value="" disabled>(choose a port)</option>').appendTo(select);
 		for (let p of ports)
 			$('<option></option>').attr('value', p.name)
 				.text(p.name + (p.connected ? '' : ' (not connected)'))
 				.appendTo(select);
-		select.val(midiModel.getSettings().port);
+		select.val(port);
 		_refreshSettings();
 	}
 
@@ -270,8 +262,6 @@ midiView = (function () {
 			const range = midiModel.targetRange(r.target) || { min: '', max: '' };
 			$('<input type="number" class="mm-min" step="any">').val(r.min === null ? '' : r.min).attr('placeholder', range.min).appendTo(cell());
 			$('<input type="number" class="mm-max" step="any">').val(r.max === null ? '' : r.max).attr('placeholder', range.max).appendTo(cell());
-			$('<input type="checkbox" class="mm-invert">').prop('checked', r.invert).appendTo(cell());
-			$('<input type="checkbox" class="mm-pickup">').prop('checked', r.pickup).appendTo(cell());
 			$('<button class="mm-learn"></button>')
 				.text(i == learnIndex ? 'move a control… (Esc)' : 'learn')
 				.appendTo(cell());
@@ -298,10 +288,6 @@ midiView = (function () {
 			midiModel.updateRow(i, { min: numOrNull(el.val()) });
 		else if (el.hasClass('mm-max'))
 			midiModel.updateRow(i, { max: numOrNull(el.val()) });
-		else if (el.hasClass('mm-invert'))
-			midiModel.updateRow(i, { invert: this.checked });
-		else if (el.hasClass('mm-pickup'))
-			midiModel.updateRow(i, { pickup: this.checked });
 	}
 
 	return {

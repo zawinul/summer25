@@ -38,6 +38,8 @@ mousepad = (function () {
 		motion_temp: { bgcolor: '#fff0f0', show: '.wave, .wavebar, .cursor, .cursorpoint, .motion-controls' },
 		effects: { bgcolor: '#fff0f0', show: '.wave, .wavebar, .cursor, .cursorpoint, .effects-controls' },
 		effects_temp: { bgcolor: '#fff0f0', show: '.wave, .wavebar, .cursor, .cursorpoint, .effects-controls' },
+		spectral: { bgcolor: '#fff0f0', show: '.wave, .wavebar, .cursor, .cursorpoint, .spectral-controls' },
+		eq: { bgcolor: '#fff0f0', show: '.wave, .wavebar, .cursor, .cursorpoint, .eq-controls' },
 	};
 
 	let mode = null;
@@ -78,6 +80,8 @@ mousepad = (function () {
 		$('.hideable').filter(modes[mode].show).toggleClass('hidden', false);
 
 		padModel.checkStatusChange();
+		if (typeof spectralView != 'undefined')
+			spectralView.onModeChange(mode);
 	}
 
 	// Entry point: set up the UI and paint the initial layout.
@@ -204,6 +208,7 @@ mousepad = (function () {
 
 
 		$('.effects-controls [par]').on('input change', padModel.updateEffectsParams);
+		$('.spectral-controls [par], .eq-controls [par]').on('input change', padModel.updateSpectralParams);
 
 		$('.enable-feature').on('click', function (evt) {
 			let t = this;
@@ -587,8 +592,8 @@ mousepad = (function () {
 			c.stroke();
 		}
 
-		c.lineWidth = 1;
-		c.strokeStyle = 'black';
+		c.lineWidth = .5;
+		c.strokeStyle = '#606060';
 		c.strokeRect(space.left, space.top, space.width, space.height)
 
 	}

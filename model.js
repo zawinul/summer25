@@ -201,7 +201,10 @@ model = (function () {
 
 	async function initVocoderOscillator() {
 		log('in initVocoderOscillator');
-		await audioContext.audioWorklet.addModule('vocoder-osc.worklet.js');
+		// gli import del worklet sono statici e non possono portare la versione:
+		// si rivalida la loro copia in cache prima che il worklet la legga
+		await Promise.all(['stereo-delay.js', 'custom-effect.js'].map(f => fetch(f, { cache: 'no-cache' })));
+		await audioContext.audioWorklet.addModule(window.assetUrl('vocoder-osc.worklet.js'));
 
 		let outputChannelCount = [];
 		outputChannelCount[VOCODER_OUTPUT] = 2;
@@ -231,7 +234,7 @@ model = (function () {
 			vocoderWorker.terminate();
 		}
 
-		vocoderWorker = new Worker('vocoder.js');
+		vocoderWorker = new Worker(window.assetUrl('vocoder.js'));
 
 		vocoderWorker.onmessage = event => onVocoderMessage(event);
 
@@ -390,9 +393,17 @@ model = (function () {
 					size: size,
 					maxFreq: view.getMeterMaxFreq(),
 				});
+				// il tab spectral ha un suo asse (20 Hz - 20 kHz) e una sua
+				// larghezza: richiesta a parte, solo mentre e' visibile
+				if (typeof spectralView != 'undefined' && spectralView.isVisible())
+					vocoderWorker.postMessage(Object.assign({ type: 'graph-data-request', id: 'spectral' }, spectralView.getGraphRequest()));
 			}
 			voc_received++;
 			//console.log(`voc_requested: ${voc_requested}, voc_received: ${voc_received}`)
+		}
+		if (d.type == 'graph-data' && d.id == 'spectral') {
+			spectralView.drawSpectra(d.data);
+			return;
 		}
 		if (d.type == 'graph-data') {
 			let graphData = d.data;
@@ -659,17 +670,22 @@ model = (function () {
 		let par = migrateLinSpeed(obj.par);
 		for (let paramName of Object.keys(paramStore.getAll())) {
 			let v = par[paramName];
-			if (v === undefined)
+			if (v === undefined) {
 				console.log(`nel file manca il parametro "${paramName}"`)
+				// gain ed EQ del tab spectral: un preset che non li ha torna al
+				// default (EQ piatto, 0 dB), non tiene quelli del preset prima. Non
+				// defaultValue: su un input hidden .value riscrive anche l'attributo
+				if (/^gain[XYM]$/.test(paramName))
+					paramStore.set(paramName, 0, { source: 'preset' });
+				else if (/^eq[XYM]$/.test(paramName))
+					paramStore.set(paramName, eqDefaultJson(), { source: 'preset' });
+			}
 			else
 				paramStore.set(paramName, paramName == 'merge-mix' ? mixToSlider(v) : v, { source: 'preset' });
 		}
 		mousepad.setTarget(obj.par.targetx, obj.par.targety);
 		mousepad.redraw();
 
-		// il preset dice solo se usa il MIDI, non come (mappatura, porta e canale
-		// sono della macchina - v. midi-model.js). Assente = false
-		midiModel.setNeed('preset', !!obj.useMidi);
 		setTimeout(function () {
 			mousepad.forcePosition();
 		}, 1);
@@ -753,9 +769,6 @@ model = (function () {
 			effect: customEffectEdit.getCurrentDoc(),
 			merge: customEdit.getCurrentDoc()
 		}
-		// solo se vero: i preset che non usano il MIDI restano identici a prima
-		if (midiModel.getPresetUseMidi())
-			d.useMidi = true;
 		// sorgente audio in: solo la configurazione, il campione resta vuoto
 		// (wx/wy sono gia' lunghi 0). Assente per le sorgenti campione
 		for (let index of ['x', 'y'])

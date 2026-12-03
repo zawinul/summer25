@@ -28,6 +28,7 @@
 		'audio-in.js',
 		'source-view.js',
 		'custom-merge-edit.js',
+		'spectral-view.js',
 		'code-editor.js',
 		'custom-effect-edit.js',
 		'pad-model.js',
@@ -63,6 +64,13 @@
 
 	const MOBILE_MAX_WIDTH = 700;
 
+	// url di un file dell'app con la versione (APP_VERSION, v. index.html): gli
+	// script caricati dinamicamente il browser li prende dalla cache anche con
+	// Ctrl+F5. Quelli dei CDN hanno gia' la versione nel percorso
+	window.assetUrl = function (path) {
+		return /^https?:/.test(path) ? path : path + '?v=' + window.APP_VERSION;
+	};
+
 	function log() {
 		let pars = ['shell'];
 		for (let i = 0; i < arguments.length; i++) pars.push(arguments[i]);
@@ -86,7 +94,7 @@
 		for (let href of hrefs) {
 			let link = document.createElement('link');
 			link.rel = 'stylesheet';
-			link.href = href;
+			link.href = window.assetUrl(href);
 			document.head.appendChild(link);
 		}
 	}
@@ -103,7 +111,7 @@
 			}
 			for (let src of srcs) {
 				let script = document.createElement('script');
-				script.src = src;
+				script.src = window.assetUrl(src);
 				script.async = false;
 				script.onload = script.onerror = function (evt) {
 					if (evt.type == 'error')
@@ -175,16 +183,16 @@
 		if (params.has('norecord'))
 			log('diagnostica: recorder escluso (?norecord)');
 
-		// ?nomidi esclude il MIDI per la sessione (v. MIDI.md, sez. 7.4): niente
+		// ?nomidi esclude il MIDI per la sessione (v. MIDI.md, sez. 7.3): niente
 		// requestMIDIAccess, quindi niente prompt di permesso ne' porta occupata,
-		// e il modo salvato nei dati locali resta com'era. Implicito su mobile
+		// e il MIDI non si puo' accendere. Implicito su mobile
 		window.APP_NO_MIDI = params.has('nomidi') || name == 'mobile';
 		if (window.APP_NO_MIDI)
 			document.body.classList.add('no-midi');
 		if (params.has('nomidi'))
 			log('diagnostica: MIDI escluso (?nomidi)');
 
-		let html = await fetch(situation.html).then(r => r.text());
+		let html = await fetch(window.assetUrl(situation.html)).then(r => r.text());
 		document.body.insertAdjacentHTML('beforeend', html);
 
 		loadCss(situation.css);

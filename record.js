@@ -14,7 +14,7 @@ const SLICESIZE = 100000; // dimensione di una singola slice
  */
 async function initRecorder(audioContext, canvas) {
 	if (!window.APP_NO_RECORD)
-		await audioContext.audioWorklet.addModule('recorder.worklet.js');
+		await audioContext.audioWorklet.addModule(window.assetUrl('recorder.worklet.js'));
 
 	// Buffer di registrazione (catene di slice)
 	let recLeft, recRight;

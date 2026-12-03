@@ -552,3 +552,212 @@ function initCommon(fftSize, overlap, sampleRate) {
 }
 
 
+
+//------------------------------------------------------------------
+// Equalizzatore spettrale del tab spectral (v. spectral-spec.md sez. 3).
+// Una sola funzione params -> ampiezze, usata dal worker per applicare la curva
+// ai bin e dal main thread (spectral-view.js) per disegnarla: la curva disegnata
+// e' per costruzione quella che si sente. Niente DOM qui (il worker importa
+// questo file).
+//
+// Le risposte sono le ampiezze dei biquad RBJ (cookbook) valutate alla frequenza
+// di ogni bin; i cut a 24/48 dB/oct sono la risposta Butterworth (Q 0.707)
+// elevata a potenza 2/4, cioe' sezioni in cascata.
+
+const EQ_FREQ_MIN = 20;
+const EQ_FREQ_MAX = 20000;
+const EQ_BAND_GAIN_MAX = 18;		// dB, per banda (+/-)
+const EQ_Q_MIN = 0.3;
+const EQ_Q_MAX = 12;
+const EQ_CURVE_MAX_DB = 12;			// tetto della curva totale (prima del gain di sezione)
+const EQ_SLOPES = [12, 24, 48];
+const EQ_BAND_TYPES = [
+	['lowcut', 'lowshelf'],
+	['peak'],
+	['peak'],
+	['peak'],
+	['highshelf', 'highcut'],
+];
+const EQ_BAND_DEFAULTS = [
+	{ on: true, type: 'lowshelf', freq: 80, gain: 0, q: 0.7, slope: 12 },
+	{ on: true, type: 'peak', freq: 250, gain: 0, q: 1 },
+	{ on: true, type: 'peak', freq: 1000, gain: 0, q: 1 },
+	{ on: true, type: 'peak', freq: 4000, gain: 0, q: 1 },
+	{ on: true, type: 'highshelf', freq: 10000, gain: 0, q: 0.7, slope: 12 },
+];
+
+function eqDefaultBand(i) {
+	return Object.assign({}, EQ_BAND_DEFAULTS[i]);
+}
+
+function eqDefault() {
+	return { bypass: false, bands: EQ_BAND_DEFAULTS.map((b, i) => eqDefaultBand(i)) };
+}
+
+// JSON dell'EQ piatto: default degli hidden [par] eqX/eqY/eqM e di inparams
+function eqDefaultJson() {
+	return JSON.stringify(eqDefault());
+}
+
+// testo JSON (o oggetto) -> EQ completo e nei range. Un campo malformato o
+// mancante prende il default; logFn(msg), se c'e', riceve una riga per ogni
+// correzione
+function eqParse(src, logFn) {
+	let o = src;
+	if (typeof src == 'string') {
+		try {
+			o = src ? JSON.parse(src) : null;
+		}
+		catch (e) {
+			if (logFn)
+				logFn('JSON non valido, uso l\'EQ piatto: ' + e.message);
+			o = null;
+		}
+	}
+	const eq = eqDefault();
+	if (!o || typeof o != 'object')
+		return eq;
+	const note = msg => { if (logFn) logFn(msg); };
+	const num = (v, min, max, def, what) => {
+		v = Number(v);
+		if (v === undefined || !isFinite(v)) {
+			note(`${what} mancante o non numerico, uso ${def}`);
+			return def;
+		}
+		return Math.min(max, Math.max(min, v));
+	};
+	eq.bypass = !!o.bypass;
+	const bands = Array.isArray(o.bands) ? o.bands : [];
+	if (bands.length != 5)
+		note(`attese 5 bande, trovate ${bands.length}`);
+	for (let i = 0; i < 5; i++) {
+		const b = bands[i];
+		const d = eq.bands[i];
+		if (!b || typeof b != 'object')
+			continue;
+		const w = `banda ${i + 1}:`;
+		d.on = b.on === undefined ? true : !!b.on;
+		if (EQ_BAND_TYPES[i].indexOf(b.type) >= 0)
+			d.type = b.type;
+		else
+			note(`${w} tipo "${b.type}" non valido, uso ${d.type}`);
+		d.freq = num(b.freq, EQ_FREQ_MIN, EQ_FREQ_MAX, d.freq, w + ' freq');
+		d.gain = num(b.gain === undefined ? 0 : b.gain, -EQ_BAND_GAIN_MAX, EQ_BAND_GAIN_MAX, 0, w + ' gain');
+		d.q = num(b.q, EQ_Q_MIN, EQ_Q_MAX, d.q, w + ' q');
+		if (i == 0 || i == 4)
+			d.slope = EQ_SLOPES.indexOf(Number(b.slope)) >= 0 ? Number(b.slope) : 12;
+	}
+	return eq;
+}
+
+const eqIsCut = type => type == 'lowcut' || type == 'highcut';
+
+// la banda cambia qualcosa? (un cut acceso si', una campana/shelf solo se ha gain)
+function eqBandActive(b) {
+	return b.on && (eqIsCut(b.type) || b.gain != 0);
+}
+
+// EQ piatto o in bypass: la curva vale 1 ovunque
+function eqIsFlat(eq) {
+	return eq.bypass || !eq.bands.some(eqBandActive);
+}
+
+// coefficienti RBJ della banda, piu' l'esponente da dare a |H|^2 (sezioni
+// in cascata dei cut a 24/48 dB/oct)
+function eqBandCoefs(b, sampleRate) {
+	const f0 = Math.min(b.freq, sampleRate * .49);
+	const w0 = 2 * Math.PI * f0 / sampleRate;
+	const cos = Math.cos(w0), sin = Math.sin(w0);
+	let q = b.q, power = 1;
+	if (eqIsCut(b.type) && b.slope != 12) {
+		q = Math.SQRT1_2;
+		power = b.slope / 12;
+	}
+	const alpha = sin / (2 * q);
+	const A = Math.pow(10, b.gain / 40);
+	const sA = 2 * Math.sqrt(A) * alpha;
+	let b0, b1, b2, a0, a1, a2;
+	switch (b.type) {
+		case 'peak':
+			b0 = 1 + alpha * A; b1 = -2 * cos; b2 = 1 - alpha * A;
+			a0 = 1 + alpha / A; a1 = -2 * cos; a2 = 1 - alpha / A;
+			break;
+		case 'lowshelf':
+			b0 = A * ((A + 1) - (A - 1) * cos + sA);
+			b1 = 2 * A * ((A - 1) - (A + 1) * cos);
+			b2 = A * ((A + 1) - (A - 1) * cos - sA);
+			a0 = (A + 1) + (A - 1) * cos + sA;
+			a1 = -2 * ((A - 1) + (A + 1) * cos);
+			a2 = (A + 1) + (A - 1) * cos - sA;
+			break;
+		case 'highshelf':
+			b0 = A * ((A + 1) + (A - 1) * cos + sA);
+			b1 = -2 * A * ((A - 1) + (A + 1) * cos);
+			b2 = A * ((A + 1) + (A - 1) * cos - sA);
+			a0 = (A + 1) - (A - 1) * cos + sA;
+			a1 = 2 * ((A - 1) - (A + 1) * cos);
+			a2 = (A + 1) - (A - 1) * cos - sA;
+			break;
+		case 'lowcut':
+			b0 = (1 + cos) / 2; b1 = -(1 + cos); b2 = (1 + cos) / 2;
+			a0 = 1 + alpha; a1 = -2 * cos; a2 = 1 - alpha;
+			break;
+		default: // highcut
+			b0 = (1 - cos) / 2; b1 = 1 - cos; b2 = (1 - cos) / 2;
+			a0 = 1 + alpha; a1 = -2 * cos; a2 = 1 - alpha;
+	}
+	return {
+		nb: (b0 + b1 + b2) * (b0 + b1 + b2), nb1: 4 * (b0 * b1 + 4 * b0 * b2 + b1 * b2), nb2: 16 * b0 * b2,
+		na: (a0 + a1 + a2) * (a0 + a1 + a2), na1: 4 * (a0 * a1 + 4 * a0 * a2 + a1 * a2), na2: 16 * a0 * a2,
+		power, sampleRate
+	};
+}
+
+// ampiezza (non dB) della banda alla frequenza f, dai coefficienti di eqBandCoefs.
+// |H(e^jw)|^2 nella forma del cookbook, con phi = sin^2(w/2)
+function eqBandAmp(c, f) {
+	const s = Math.sin(Math.PI * f / c.sampleRate);
+	const phi = s * s;
+	const num = c.nb - c.nb1 * phi + c.nb2 * phi * phi;
+	const den = c.na - c.na1 * phi + c.na2 * phi * phi;
+	let m2 = den > 0 ? Math.max(num, 0) / den : 0;
+	if (c.power != 1)
+		m2 = Math.pow(m2, c.power);
+	return Math.sqrt(m2);
+}
+
+// curva totale (ampiezze) sulle frequenze freqs[i] -> out[i]: prodotto delle
+// bande attive, col tetto di EQ_CURVE_MAX_DB, per gainLin (gain di sezione,
+// lineare, applicato dopo il tetto). Ritorna out.
+function eqResponse(eq, freqs, sampleRate, out, gainLin) {
+	if (gainLin === undefined)
+		gainLin = 1;
+	out = out || new Float32Array(freqs.length);
+	const coefs = eq.bypass ? [] : eq.bands.filter(eqBandActive).map(b => eqBandCoefs(b, sampleRate));
+	const cap = Math.pow(10, EQ_CURVE_MAX_DB / 20);
+	for (let i = 0; i < freqs.length; i++) {
+		let v = 1;
+		for (const c of coefs)
+			v *= eqBandAmp(c, freqs[i]);
+		out[i] = Math.min(v, cap) * gainLin;
+	}
+	return out;
+}
+
+// curva per i bin di una FFT: out ha fftSize/2 + 1 elementi, il bin i sta a
+// i * sampleRate / fftSize. Ritorna false se la curva vale 1 ovunque (EQ
+// piatto o in bypass, gain di sezione 0): il worker salta la moltiplicazione.
+function eqCurve(eq, gainDb, fftSize, sampleRate, out) {
+	const flat = eqIsFlat(eq);
+	if (flat && !gainDb)
+		return false;
+	const n = fftSize / 2 + 1;
+	if (!eqCurve.freqs || eqCurve.freqs.length != n || eqCurve.sr != sampleRate) {
+		eqCurve.freqs = new Float32Array(n);
+		eqCurve.sr = sampleRate;
+		for (let i = 0; i < n; i++)
+			eqCurve.freqs[i] = i * sampleRate / fftSize;
+	}
+	eqResponse(eq, eqCurve.freqs, sampleRate, out, Math.pow(10, (gainDb || 0) / 20));
+	return true;
+}

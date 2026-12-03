@@ -77,10 +77,14 @@ view = (function () {
 		// il recorder esiste solo dopo initAudio()
 		syncCanvasBuffers();
 		setMeterSampleRate(audioContext.sampleRate);
+		// tab spectral: dopo initAudio (asse fino alla Nyquist) e customEdit.init
+		// (label di p1..p8); niente tab sulla situazione mobile
+		if (window.APP_SITUATION != 'mobile')
+			spectralView.init();
 		initVuMeter();
-		// un merge e un effetto custom sono sempre in onda: riprendono l'ultimo
-		// scelto, o il preset neutro di libreria se non c'era nessuna scelta
-		// precedente (v. custom-merge-edit.js/custom-effect-edit.js applyDefault).
+		// un merge e un effetto custom sono sempre in onda: all'apertura si parte
+		// dai preset neutri di libreria, mix e bypass
+		// (v. custom-merge-edit.js/custom-effect-edit.js applyDefault).
 		// Con ?nomerge/?noeffect si salta anche questo: niente viene mai
 		// compilato, worker e worklet restano sul crossfade/pan cablati
 		if (!window.APP_NO_MERGE)
@@ -766,7 +770,7 @@ view = (function () {
 				return;
 			let c = (evt.key || '').toLowerCase();
 			console.log(`key: [${c}]`, evt.shiftKey)
-			if (('[p][d][m][e][x][y][#][f1][#][tab]').indexOf(c) >= 0)
+			if (('[p][d][m][s][q][e][x][y][#][f1][#][tab]').indexOf(c) >= 0)
 				evt.preventDefault();
 
 			if (c == 'x' && evt.altKey) model.randomWave('x');
@@ -781,9 +785,13 @@ view = (function () {
 			else if (c == 'd') mousepad.setMode('drag');
 			else if (c == 'e') mousepad.setMode('effects');
 			else if (c == 'm') mousepad.setMode('motion');
+			else if (c == 's' && window.APP_SITUATION != 'mobile') mousepad.setMode('spectral');
+			else if (c == 'q' && window.APP_SITUATION != 'mobile') mousepad.setMode('eq');
 			else if (c == 'f1') mousepad.setMode('help');
 			else if (c == 'tab') {
-				const nextmode = { drag: 'motion', motion: 'effects', effects: 'help', help: 'drag' };
+				const nextmode = window.APP_SITUATION == 'mobile'
+					? { drag: 'motion', motion: 'effects', effects: 'help', help: 'drag' }
+					: { drag: 'motion', motion: 'spectral', spectral: 'eq', eq: 'effects', effects: 'help', help: 'drag' };
 				mousepad.setMode(nextmode[mousepad.getMode()]);
 			}
 			else if (c == 'r') model.toggleRecording();

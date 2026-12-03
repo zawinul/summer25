@@ -119,30 +119,36 @@ incompleto viene completato con i default, con un log.
   effects. `mousepad.setMode('spectral')`.
 - Dal tab effects si tolgono la sezione Transpose e il suo checkbox.
 
-### 5.2 Layout a fisarmonica
+### 5.2 Layout
 
-Tre sezioni impilate, X, Y e Out, seguite dalla riga del merge:
+Due tab. **spectral** (`S`): riquadri Gain e Transpose (una riga ciascuno
+con X, Y e Out) e Merge. **eq** (`Q`): il riquadro EQ con le tre sezioni a
+fisarmonica. Le targhette X, Y e Out sono tutte `--accent`, come il bordo
+sinistro dei canvas dell'EQ. Le altezze dei canvas seguono quella del tab: due
+visualizzatori e un editor lo riempiono senza scroll. Lo
+spettro dal vivo si chiede al worker solo mentre il tab eq e' visibile:
 
 ```
-X   trn [--|--]  gain [--|--]  [bypass]
-    |▁▂▃▅▃▂▁~~~~ spettro + curva ~~~~|         ← compatta
-Y   trn [--|--]  gain [--|--]  [bypass]
-    +-----------------------------------+
-    |   ①      ②.-.      ③       ④   ⑤ |     ← espansa: editor completo
-    |---'----'    '---.___...---------- |
-    |      ~~ spettro live ~~           |
-    +-----------------------------------+
-    ① LowShelf 80Hz +2.0dB Q0.7  ② Peak ...  ← valori numerici
-Out trn [--|--]  gain [--|--]  [bypass]
-    |▁▂▃▅▃▂▁~~~~~~~~~~~~~~~~~~~~~~~~~~~~|
-merge [mode ▾] ✎     mix X [----|----] Y
-<lbl1>[--|--] <lbl2>[--|--] <lbl3>[--|--] <lbl4>[--|--]
-<lbl5>[--|--] <lbl6>[--|--] <lbl7>[--|--] <lbl8>[--|--]   (4 col, 2 se stretto)
+gain       X [--|--] ±0.0 dB   Y [--|--] ±0.0 dB   Out [--|--] ±0.0 dB
+transpose  X [--|--] ±0.00 st  Y [--|--] ±0.00 st  Out [--|--] ±0.00 st
++- MERGE -------------------------------------------------------------+
+| [mode ▾] ✎  mix X [-------|-------] Y                                |
+| <lbl1>[--|--] <lbl2>[--|--] <lbl3>[--|--] <lbl4>[--|--]              |
+| <lbl5>[--|--] <lbl6>[--|--] <lbl7>[--|--] <lbl8>[--|--]  (4 col, 2 se stretto)
++- EQ ----------------------------------------------------------------+
+| X   |▁▂▃▅▃▂▁~~~~ spettro + curva ~~~~|         ← compatta            |
+| Y   +-----------------------------------+                            |
+|     |   ①      ②.-.      ③       ④   ⑤ |     ← espansa: editor      |
+|     |---'----'    '---.___...---------- |                            |
+|     +-----------------------------------+                            |
+|     ① LowShelf 80Hz +2.0dB Q0.7  ② Peak ...  ← valori numerici       |
+| Out |▁▂▃▅▃▂▁~~~~~~~~~~~~~~~~~~~~~~~~~~~~|                            |
++---------------------------------------------------------------------+
 ```
 
-- **L'intestazione** di ogni sezione (nome, transpose, gain, bypass) è sempre
-  visibile.
-- **La riga compatta** è bassa e mostra lo spettro dal vivo della sezione con la
+- **L'intestazione** di ogni sezione dell'EQ (il nome) è sempre visibile. Il
+  bypass generale dell'EQ non ha un controllo: resta solo come campo del JSON.
+- **La riga compatta** mostra lo spettro dal vivo della sezione con la
   curva dell'EQ sopra, come linea sottile; in bypass la curva è tratteggiata o
   grigia.
 - **Un clic sulla riga compatta** la espande e mostra l'editor completo,

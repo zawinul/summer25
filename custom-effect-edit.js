@@ -20,7 +20,6 @@ let customEffectEdit = (function () {
 	const LIBRARY_URL = 'data/presets/effect-presets.yaml?a=' + Date.now();			// preset proposti, sola lettura
 	const HELP_URL = 'data/help/custom-effect-help.html?a=' + Date.now();	// help on line, letto via fetch
 	const STORE_KEY = 'summer25-custom-effects';		// libreria dell'utente, localStorage
-	const CURRENT_KEY = 'summer25-custom-effect';		// ultimo script in lavorazione
 	const REPLY_TIMEOUT = 3000;
 
 	// p1..p8 esposti al paramStore come 'effect.p1'..'effect.p8', stesso
@@ -43,7 +42,7 @@ let customEffectEdit = (function () {
 		ticks: [0, 0.25, 0.5, 0.75, 1]
 	}));
 
-	// documento di partenza quando non c'e' ancora nulla in localStorage
+	// documento di partenza quando in questa sessione non c'e' ancora nulla
 	const EMPTY = {
 		name: '',
 		description: '',
@@ -59,12 +58,15 @@ let customEffectEdit = (function () {
 	};
 
 	// checkbox "MIDI" nell'header dell'editor: gli script leggono la variabile
-	// midi, quindi finche' l'effetto e' in onda il modulo MIDI deve aprire la
-	// porta (in modo auto) e mandargli lo stato - v. midi-model.js setNeed
+	// midi, quindi finche' l'effetto e' in onda il modulo MIDI (se acceso)
+	// deve mandargli lo stato - v. midi-model.js setNeed
 	const EDITOR_FLAGS = [{ name: 'useMidi', label: 'MIDI', title: 'the scripts read the midi variable (MIDI state is sent only when checked)' }];
 
 	let pending = {};									// id richiesta -> resolve
 	let nextId = 1;
+	// ultimo documento in lavorazione: solo in memoria, a ogni apertura dell'app
+	// si riparte dal preset neutro (v. applyDefault)
+	let currentDoc = null;
 	let runningScripts = null;							// scriptlet confermati in onda (null = effetto di default)
 	let runningParams = _defaultParams();				// valori dei cursori confermati in onda
 	let runningUseMidi = false;							// useMidi degli scriptlet confermati in onda
@@ -115,10 +117,11 @@ let customEffectEdit = (function () {
 		_publishParams();
 	}
 
-	// mette l'effetto custom sempre in onda: riprende l'ultimo preset scelto
-	// se ce n'era gia' uno, altrimenti il preset di libreria neutro (solo pan,
-	// come il comportamento di default a scriptlet spento - v. custom-effect.js
-	// _defaultProcessBlock) - cosi' "niente scelto" e "neutro" coincidono anche
+	// mette l'effetto custom sempre in onda: a ogni apertura dell'app il preset
+	// di libreria neutro, salvo che un .s25 (?preset=) ne abbia gia' applicato
+	// uno mentre l'audio si avviava. Neutro = solo pan, come il comportamento di
+	// default a scriptlet spento (v. custom-effect.js
+	// _defaultProcessBlock): cosi' "niente scelto" e "neutro" coincidono anche
 	// nella UI. Va chiamata dopo che il worklet esiste (model.initAudio()).
 	async function applyDefault() {
 		const doc = _loadCurrent();
@@ -394,7 +397,7 @@ let customEffectEdit = (function () {
 	}
 
 	// Close non chiede mai conferma: il documento (provato o no, salvato o no)
-	// resta comunque ricordato per la sessione - solo in CURRENT_KEY, non fra i
+	// resta comunque ricordato per la sessione - solo in currentDoc, non fra i
 	// preset di libreria ne' fra quelli utente - cosi' riaprendo si ritrova
 	// esattamente il testo lasciato, e si decide poi se e dove salvarlo.
 	function _doClose(doc) {
@@ -441,16 +444,9 @@ let customEffectEdit = (function () {
 		}
 	}
 
+	// sempre una copia: chi la riceve la modifica liberamente
 	function _loadCurrent() {
-		try {
-			const doc = JSON.parse(localStorage.getItem(CURRENT_KEY));
-			if (doc && doc.scripts)
-				return doc;
-		}
-		catch (e) {
-			log('ultimo script illeggibile', e);
-		}
-		return EMPTY;
+		return JSON.parse(JSON.stringify(currentDoc || EMPTY));
 	}
 
 	// l'ultimo documento applicato (nome, scripts, params correnti) - e'
@@ -486,20 +482,15 @@ let customEffectEdit = (function () {
 	}
 
 	function _saveCurrent(doc) {
-		try {
-			localStorage.setItem(CURRENT_KEY, JSON.stringify({
-				name: doc.name || '',
-				description: doc.description || '',
-				kind: doc.kind || 'user',
-				scripts: doc.scripts,
-				params: _mergeParams(doc.params),
-				paramNames: doc.paramNames || {},
-				useMidi: !!doc.useMidi
-			}));
-		}
-		catch (e) {
-			log('non riesco a ricordare l\'ultimo script', e);
-		}
+		currentDoc = {
+			name: doc.name || '',
+			description: doc.description || '',
+			kind: doc.kind || 'user',
+			scripts: _cloneScripts(doc.scripts),
+			params: _mergeParams(doc.params),
+			paramNames: Object.assign({}, doc.paramNames),
+			useMidi: !!doc.useMidi
+		};
 	}
 
 	// la categoria "user" iniettata nell'editor: viene riletta a ogni salvataggio
