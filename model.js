@@ -299,6 +299,7 @@ model = (function () {
 			isSuspended = false;
 			sendAllParameters();
 			mousepad.forcePosition();
+			mousepad.showCursor();
 		}
 		else {
 			audioContext.suspend();

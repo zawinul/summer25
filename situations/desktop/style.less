@@ -308,7 +308,6 @@ button.padmode {
 		// I layer del pad: le due <img> (wave, wavebar) e il contenitore del
 		// cursore. Prima erano cinque canvas, da cui la classe .dynamic.
 		.dynamic {
-			border: 1px solid var(--pad-frame);
 			width: 100%;
 			height: 100%;
 			position: absolute;
@@ -317,9 +316,35 @@ button.padmode {
 			background: none;
 			user-select: none;
 
-			[mode="motion"] &.wave {
+			// sotto i tab a riquadri (sfondo semitrasparente) la heatmap si
+			// attenua, cosi' si legge il pannello e si intravede il cursore
+			[mode="motion"] &.wave,
+			[mode="motion_temp"] &.wave,
+			[mode="spectral"] &.wave,
+			[mode="eq"] &.wave,
+			[mode="effects"] &.wave,
+			[mode="effects_temp"] &.wave {
 				opacity: .2;
 			}
+		}
+
+		// I fondi delle due bande e dell'area centrale, sotto i canvas
+		// (posizionati da reposition() in pad-view.js): separano le zone con
+		// uno stacco di colore invece che con un bordo
+		.pad-bg {
+			position: absolute;
+			background-color: var(--pad-surface);
+			border-radius: var(--radius-4);
+			box-shadow: var(--shadow-pad);
+			pointer-events: none;
+		}
+
+		// le due bande delle forme d'onda (dove si trascina un campione): lo
+		// stesso velo dei tab a riquadri (--sp-bg) steso sul bianco, quindi
+		// lo stesso colore dell'area centrale coperta da un tab
+		.pad-bg-top,
+		.pad-bg-left {
+			background: linear-gradient(var(--sp-bg), var(--sp-bg)), var(--pad-surface);
 		}
 
 		// Il layer del cursore: i click sul pad li gestisce il listener su
@@ -466,35 +491,6 @@ button.padmode {
 
 			//     z-index: 200;
 			// }
-
-			.lfoshape {
-				position: relative;
-				// border: 1px solid lightgray;
-				// background-color: #ffffff;
-				padding: 10px 0;
-				min-height: 90px;
-
-				* {
-					z-index: 2;
-				}
-
-				input[type="range"] {
-					flex: none;
-					width: 40%;
-				}
-
-				canvas {
-					z-index: 0;
-					// background-color: red;
-					// border: 3px solid black;
-					position: absolute;
-					right: 0;
-					top: 0;
-					height: 100%;
-					width: 100%;
-					z-index: 0;
-				}
-			}
 		}
 
 
@@ -1860,12 +1856,17 @@ body#the-body.fullscreen .no-fullscreen {
 	}
 }
 
-// ---------------------------------------------------------------- tab spectral ed eq
-// v. spectral-spec.md e spectral-view.js. Riquadri con intestazione grigia: gain,
-// transpose e merge nel tab spectral, EQ nel tab eq. Le targhette X, Y e Out sono
-// tutte --accent.
+// ---------------------------------------------------------------- pannelli a riquadri
+// Il componente standard dei tab del pad (motion, spectral, eq, effects): un
+// subpanel con la classe .card-tab contiene riquadri
+//   section.card > header.card-head (.card-title, .card-unit o una checkbox
+//   .enable-feature) + .card-body
+// e nel corpo righe .card-row: etichetta, controllo (slider, o .card-selects per
+// select e bottoni), .val col valore. Le targhette X, Y e Out (.chip) sono tutte
+// --accent. Le regole sp-* sono quelle proprie dei tab spectral ed eq (v.
+// spectral-spec.md e spectral-view.js).
 // Selettori lunghi per battere le regole generiche di .subpanel .content.
-.panel .canvas-container .subpanel.sp-tab .content {
+.panel .canvas-container .subpanel.card-tab .content {
 	background-color: var(--sp-bg);
 	box-sizing: border-box;
 	overflow-y: auto;
@@ -1877,7 +1878,7 @@ body#the-body.fullscreen .no-fullscreen {
 	// per la container query di .sp-params
 	container-type: inline-size;
 
-	.sp-card {
+	.card {
 		margin: 0 0 10px;
 		background-color: var(--sp-card);
 		border: 1px solid var(--sp-card-edge);
@@ -1886,7 +1887,7 @@ body#the-body.fullscreen .no-fullscreen {
 		overflow: hidden;
 	}
 
-	.sp-card-head {
+	.card-head {
 		display: flex;
 		align-items: baseline;
 		gap: 8px;
@@ -1895,24 +1896,132 @@ body#the-body.fullscreen .no-fullscreen {
 		color: var(--sp-on-card-head);
 	}
 
-	.sp-card-title {
+	.card-title {
 		font-size: 12px;
 		font-weight: 600;
 		letter-spacing: .08em;
 		text-transform: uppercase;
 	}
 
-	.sp-card-unit {
+	.card-unit {
 		margin-left: auto;
 		font-size: 11px;
 		color: var(--sp-card-head-muted);
 	}
 
-	.sp-card-body {
+	.card-body {
 		padding: 8px 10px;
 	}
 
-	.sp-chip {
+	// checkbox on/off della sezione, a destra nell'intestazione; spenta, il
+	// corpo si attenua
+	.card-head .enable-feature {
+		align-self: center;
+		width: 14px;
+		height: 14px;
+		margin: 0 0 0 auto;
+		accent-color: var(--accent);
+		cursor: pointer;
+	}
+
+	.card:has(> .card-head .enable-feature:not(:checked)) > .card-body {
+		opacity: .4;
+	}
+
+	// righe etichetta / controllo / valore
+	.card-body > .card-row + .card-row {
+		margin-top: 4px;
+	}
+
+	.card-rows {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		flex: 1;
+		min-width: 0;
+	}
+
+	.card-row {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 22px;
+
+		> label:first-child {
+			flex: 0 0 84px;
+			width: auto;
+			margin: 0;
+			font-size: 12px;
+			font-weight: 600;
+			color: var(--sp-ink);
+			white-space: nowrap;
+		}
+
+		input[type="range"] {
+			flex: 1;
+			min-width: 40px;
+		}
+
+		.val {
+			flex: 0 0 auto;
+			width: auto;
+			min-width: 8.5em;
+			margin: 0;
+
+			// righe senza valore da mostrare (select): solo lo spazio, per
+			// tenere allineati gli slider
+			&:empty {
+				background-color: transparent;
+			}
+		}
+
+		// opzioni loop / inv accanto agli slider di velocita' lineare
+		label.speed-opt {
+			margin: 0;
+			font-size: 11px;
+			color: var(--sp-ink-muted);
+		}
+	}
+
+	// select e bottoni al posto dello slider: occupano lo stesso spazio
+	.card-selects {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+
+		select {
+			min-width: 0;
+			font-family: inherit;
+			font-size: 13px;
+			color: var(--sp-ink);
+		}
+	}
+
+	// corpo con un diagramma a destra (le forme del motion, v. designLFOShape
+	// e designLinShape in pad-view.js): il canvas riempie il riquadro, che
+	// prende l'altezza delle righe
+	.card-shape {
+		display: flex;
+		gap: 12px;
+	}
+
+	.card-shape-box {
+		position: relative;
+		flex: 0 0 110px;
+		min-height: 64px;
+
+		canvas {
+			position: absolute;
+			left: 0;
+			top: 0;
+			width: 100%;
+			height: 100%;
+		}
+	}
+
+	.chip {
 		display: inline-block;
 		min-width: 2.2em;
 		padding: 1px 5px;
@@ -1926,7 +2035,7 @@ body#the-body.fullscreen .no-fullscreen {
 		background-color: var(--accent);
 	}
 
-	.sp-val {
+	.val {
 		font-family: var(--font-sp-mono);
 		font-size: 12px;
 		min-width: 5.4em;
@@ -1948,14 +2057,14 @@ body#the-body.fullscreen .no-fullscreen {
 		color: var(--sp-ink-muted);
 	}
 
-	.sp-levels .sp-card-body {
+	.sp-levels .card-body {
 		display: grid;
 		grid-template-columns: repeat(3, auto minmax(40px, 1fr) auto);
 		align-items: center;
 		gap: 4px 8px;
 	}
 
-	.sp-levels .sp-chip:not(:first-child) {
+	.sp-levels .chip:not(:first-child) {
 		margin-left: 8px;
 	}
 

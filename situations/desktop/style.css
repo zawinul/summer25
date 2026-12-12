@@ -223,7 +223,6 @@ button.padmode.padmode.on {
   position: absolute;
 }
 .panel .canvas-container .dynamic {
-  border: 1px solid var(--pad-frame);
   width: 100%;
   height: 100%;
   position: absolute;
@@ -232,8 +231,24 @@ button.padmode.padmode.on {
   background: none;
   user-select: none;
 }
-[mode="motion"] .panel .canvas-container .dynamic.wave {
+[mode="motion"] .panel .canvas-container .dynamic.wave,
+[mode="motion_temp"] .panel .canvas-container .dynamic.wave,
+[mode="spectral"] .panel .canvas-container .dynamic.wave,
+[mode="eq"] .panel .canvas-container .dynamic.wave,
+[mode="effects"] .panel .canvas-container .dynamic.wave,
+[mode="effects_temp"] .panel .canvas-container .dynamic.wave {
   opacity: 0.2;
+}
+.panel .canvas-container .pad-bg {
+  position: absolute;
+  background-color: var(--pad-surface);
+  border-radius: var(--radius-4);
+  box-shadow: var(--shadow-pad);
+  pointer-events: none;
+}
+.panel .canvas-container .pad-bg-top,
+.panel .canvas-container .pad-bg-left {
+  background: linear-gradient(var(--sp-bg), var(--sp-bg)), var(--pad-surface);
 }
 .panel .canvas-container .cursor {
   pointer-events: none;
@@ -330,26 +345,6 @@ button.padmode.padmode.on {
 .panel .canvas-container .subpanel.settings-controls .content {
   background: linear-gradient(to bottom, white 0%, white 15%, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 100%);
   height: 100%;
-}
-.panel .canvas-container .subpanel .lfoshape {
-  position: relative;
-  padding: 10px 0;
-  min-height: 90px;
-}
-.panel .canvas-container .subpanel .lfoshape * {
-  z-index: 2;
-}
-.panel .canvas-container .subpanel .lfoshape input[type="range"] {
-  flex: none;
-  width: 40%;
-}
-.panel .canvas-container .subpanel .lfoshape canvas {
-  position: absolute;
-  right: 0;
-  top: 0;
-  height: 100%;
-  width: 100%;
-  z-index: 0;
 }
 /* .worker-buttons {
 	display: flex;
@@ -1416,7 +1411,7 @@ body#the-body.fullscreen .no-fullscreen {
   color: var(--on-console);
   font-size: 12px;
 }
-.panel .canvas-container .subpanel.sp-tab .content {
+.panel .canvas-container .subpanel.card-tab .content {
   background-color: var(--sp-bg);
   box-sizing: border-box;
   overflow-y: auto;
@@ -1427,7 +1422,7 @@ body#the-body.fullscreen .no-fullscreen {
   font-variant-numeric: tabular-nums;
   container-type: inline-size;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-card {
+.panel .canvas-container .subpanel.card-tab .content .card {
   margin: 0 0 10px;
   background-color: var(--sp-card);
   border: 1px solid var(--sp-card-edge);
@@ -1435,7 +1430,7 @@ body#the-body.fullscreen .no-fullscreen {
   box-shadow: 0 1px 2px rgba(20, 30, 45, .08);
   overflow: hidden;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-card-head {
+.panel .canvas-container .subpanel.card-tab .content .card-head {
   display: flex;
   align-items: baseline;
   gap: 8px;
@@ -1443,21 +1438,104 @@ body#the-body.fullscreen .no-fullscreen {
   background-color: var(--sp-card-head);
   color: var(--sp-on-card-head);
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-card-title {
+.panel .canvas-container .subpanel.card-tab .content .card-title {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: .08em;
   text-transform: uppercase;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-card-unit {
+.panel .canvas-container .subpanel.card-tab .content .card-unit {
   margin-left: auto;
   font-size: 11px;
   color: var(--sp-card-head-muted);
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-card-body {
+.panel .canvas-container .subpanel.card-tab .content .card-body {
   padding: 8px 10px;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-chip {
+.panel .canvas-container .subpanel.card-tab .content .card-head .enable-feature {
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  margin: 0 0 0 auto;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.panel .canvas-container .subpanel.card-tab .content .card:has(> .card-head .enable-feature:not(:checked)) > .card-body {
+  opacity: 0.4;
+}
+.panel .canvas-container .subpanel.card-tab .content .card-body > .card-row + .card-row {
+  margin-top: 4px;
+}
+.panel .canvas-container .subpanel.card-tab .content .card-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.panel .canvas-container .subpanel.card-tab .content .card-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+}
+.panel .canvas-container .subpanel.card-tab .content .card-row > label:first-child {
+  flex: 0 0 84px;
+  width: auto;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sp-ink);
+  white-space: nowrap;
+}
+.panel .canvas-container .subpanel.card-tab .content .card-row input[type="range"] {
+  flex: 1;
+  min-width: 40px;
+}
+.panel .canvas-container .subpanel.card-tab .content .card-row .val {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 8.5em;
+  margin: 0;
+}
+.panel .canvas-container .subpanel.card-tab .content .card-row .val:empty {
+  background-color: transparent;
+}
+.panel .canvas-container .subpanel.card-tab .content .card-row label.speed-opt {
+  margin: 0;
+  font-size: 11px;
+  color: var(--sp-ink-muted);
+}
+.panel .canvas-container .subpanel.card-tab .content .card-selects {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.panel .canvas-container .subpanel.card-tab .content .card-selects select {
+  min-width: 0;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--sp-ink);
+}
+.panel .canvas-container .subpanel.card-tab .content .card-shape {
+  display: flex;
+  gap: 12px;
+}
+.panel .canvas-container .subpanel.card-tab .content .card-shape-box {
+  position: relative;
+  flex: 0 0 110px;
+  min-height: 64px;
+}
+.panel .canvas-container .subpanel.card-tab .content .card-shape-box canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+.panel .canvas-container .subpanel.card-tab .content .chip {
   display: inline-block;
   min-width: 2.2em;
   padding: 1px 5px;
@@ -1470,7 +1548,7 @@ body#the-body.fullscreen .no-fullscreen {
   color: var(--sp-on-chip);
   background-color: var(--accent);
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-val {
+.panel .canvas-container .subpanel.card-tab .content .val {
   font-family: var(--font-sp-mono);
   font-size: 12px;
   min-width: 5.4em;
@@ -1482,30 +1560,30 @@ body#the-body.fullscreen .no-fullscreen {
   text-align: right;
   white-space: nowrap;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-side {
+.panel .canvas-container .subpanel.card-tab .content .sp-side {
   color: var(--sp-ink-muted);
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-hint {
+.panel .canvas-container .subpanel.card-tab .content .sp-hint {
   font-size: 11px;
   color: var(--sp-ink-muted);
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-levels .sp-card-body {
+.panel .canvas-container .subpanel.card-tab .content .sp-levels .card-body {
   display: grid;
   grid-template-columns: repeat(3, auto minmax(40px, 1fr) auto);
   align-items: center;
   gap: 4px 8px;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-levels .sp-chip:not(:first-child) {
+.panel .canvas-container .subpanel.card-tab .content .sp-levels .chip:not(:first-child) {
   margin-left: 8px;
 }
-.panel .canvas-container .subpanel.sp-tab .content input[type="range"] {
+.panel .canvas-container .subpanel.card-tab .content input[type="range"] {
   min-width: 0;
   margin: 0;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-levels input[type="range"] {
+.panel .canvas-container .subpanel.card-tab .content .sp-levels input[type="range"] {
   width: 100%;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-merge {
+.panel .canvas-container .subpanel.card-tab .content .sp-merge {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1513,7 +1591,7 @@ body#the-body.fullscreen .no-fullscreen {
   margin-bottom: 6px;
   border-bottom: 1px solid var(--sp-rule);
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-merge select {
+.panel .canvas-container .subpanel.card-tab .content .sp-merge select {
   width: auto;
   flex: 0 1 200px;
   min-width: 0;
@@ -1521,24 +1599,24 @@ body#the-body.fullscreen .no-fullscreen {
   font-size: 13px;
   color: var(--sp-ink);
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-merge input[type="range"] {
+.panel .canvas-container .subpanel.card-tab .content .sp-merge input[type="range"] {
   flex: 1;
   min-width: 40px;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-params {
+.panel .canvas-container .subpanel.card-tab .content .sp-params {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px 14px;
 }
 @container (max-width: 520px) {
-  .panel .canvas-container .subpanel.sp-tab .content .sp-params {
+  .panel .canvas-container .subpanel.card-tab .content .sp-params {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-param {
+.panel .canvas-container .subpanel.card-tab .content .sp-param {
   min-width: 0;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-param-label {
+.panel .canvas-container .subpanel.card-tab .content .sp-param-label {
   font-size: 12px;
   font-weight: 600;
   color: var(--sp-ink);
@@ -1546,15 +1624,15 @@ body#the-body.fullscreen .no-fullscreen {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-param-row {
+.panel .canvas-container .subpanel.card-tab .content .sp-param-row {
   display: flex;
   align-items: center;
   gap: 4px;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-param-row input[type="range"] {
+.panel .canvas-container .subpanel.card-tab .content .sp-param-row input[type="range"] {
   flex: 1;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-param-val {
+.panel .canvas-container .subpanel.card-tab .content .sp-param-val {
   font-family: var(--font-sp-mono);
   font-size: 11px;
   min-width: 3em;
@@ -1564,29 +1642,29 @@ body#the-body.fullscreen .no-fullscreen {
   background-color: var(--sp-val-bg);
   text-align: right;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-section {
+.panel .canvas-container .subpanel.card-tab .content .sp-section {
   margin-bottom: 8px;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-section:last-child {
+.panel .canvas-container .subpanel.card-tab .content .sp-section:last-child {
   margin-bottom: 0;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-head {
+.panel .canvas-container .subpanel.card-tab .content .sp-head {
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 20px;
   margin-bottom: 3px;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-section .sp-hint {
+.panel .canvas-container .subpanel.card-tab .content .sp-section .sp-hint {
   visibility: hidden;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-section:hover:not(.open) .sp-hint {
+.panel .canvas-container .subpanel.card-tab .content .sp-section:hover:not(.open) .sp-hint {
   visibility: visible;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-section.open .sp-head {
+.panel .canvas-container .subpanel.card-tab .content .sp-section.open .sp-head {
   cursor: pointer;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-canvas {
+.panel .canvas-container .subpanel.card-tab .content .sp-canvas {
   display: block;
   width: 100%;
   height: max(36px, calc((100cqh - 272px) * .23));
@@ -1597,39 +1675,39 @@ body#the-body.fullscreen .no-fullscreen {
   background-color: var(--surface);
   cursor: pointer;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-section.open .sp-canvas {
+.panel .canvas-container .subpanel.card-tab .content .sp-section.open .sp-canvas {
   height: max(110px, calc((100cqh - 272px) * .54));
   cursor: default;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-values {
+.panel .canvas-container .subpanel.card-tab .content .sp-values {
   display: none;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-section.open .sp-values {
+.panel .canvas-container .subpanel.card-tab .content .sp-section.open .sp-values {
   display: block;
   overflow-x: auto;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-table {
+.panel .canvas-container .subpanel.card-tab .content .sp-table {
   border-collapse: collapse;
   width: 100%;
   margin-top: 4px;
   font-size: 12px;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-table th {
+.panel .canvas-container .subpanel.card-tab .content .sp-table th {
   font-weight: 600;
   color: var(--sp-ink-muted);
   text-align: right;
   padding: 0 4px 0 0;
   width: 3em;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-table td {
+.panel .canvas-container .subpanel.card-tab .content .sp-table td {
   padding: 1px 2px;
   text-align: center;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-table td.off {
+.panel .canvas-container .subpanel.card-tab .content .sp-table td.off {
   opacity: .45;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-table input[type="number"],
-.panel .canvas-container .subpanel.sp-tab .content .sp-table select {
+.panel .canvas-container .subpanel.card-tab .content .sp-table input[type="number"],
+.panel .canvas-container .subpanel.card-tab .content .sp-table select {
   width: 100%;
   max-width: 92px;
   box-sizing: border-box;
@@ -1638,10 +1716,10 @@ body#the-body.fullscreen .no-fullscreen {
   padding: 1px 2px;
   margin: 0;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-table select {
+.panel .canvas-container .subpanel.card-tab .content .sp-table select {
   font-family: inherit;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-table label.sp-on {
+.panel .canvas-container .subpanel.card-tab .content .sp-table label.sp-on {
   width: auto;
   margin: 0;
   display: inline-flex;
@@ -1650,10 +1728,10 @@ body#the-body.fullscreen .no-fullscreen {
   font-weight: bold;
   color: var(--contour);
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-table label.sp-on input {
+.panel .canvas-container .subpanel.card-tab .content .sp-table label.sp-on input {
   margin: 0;
 }
-.panel .canvas-container .subpanel.sp-tab .content .sp-table .sp-type {
+.panel .canvas-container .subpanel.card-tab .content .sp-table .sp-type {
   color: var(--sp-ink-muted);
 }
 .panel .canvas-container .subpanel.eq-controls .content {

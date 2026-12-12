@@ -155,166 +155,187 @@
 		<div class="pad-area">
 
 			<div class="canvas-container">
-				<div class="motion-controls subpanel hideable no-fullscreen">
+				<!-- tab motion e effects: stessi riquadri .card dei tab spectral ed eq.
+					Le checkbox .enable-feature nell'intestazione accendono/spengono la
+					sezione; .spaceright e gli id dei valori li scrive pad-view.js /
+					pad-model.js -->
+				<div class="motion-controls card-tab subpanel hideable no-fullscreen">
 					<div class="content">
-						<h3>Manual</h3>
-						<div class="control-group">
-							<label class="indent">traction</label>
-							<input type="range" par="traction" min="0" max="1" value=".7" step=".005">
-							<span class="spaceright"></span>
-							<input type="hidden" par="targetx" value="0">
-							<input type="hidden" par="targety" value="0">
-						</div>
-						<div class="vspace" style="height: 25px;">&nbsp;</div>
-						<h3>Linear <input type="checkbox" checked class="enable-feature linear" dest="enable-linear"
-								isBoolean>
-						</h3>
-						<input type="hidden" par="enable-linear" value="true" isBoolean>
+						<section class="card">
+							<header class="card-head">
+								<span class="card-title">Manual</span>
+							</header>
+							<div class="card-body">
+								<div class="card-row">
+									<label>Traction</label>
+									<input type="range" par="traction" min="0" max="1" value=".7" step=".005">
+									<span class="val spaceright"></span>
+									<input type="hidden" par="targetx" value="0">
+									<input type="hidden" par="targety" value="0">
+								</div>
+							</div>
+						</section>
 
-						<div class="lfoshape">
-							<div class="control-group">
-								<label class="indent">X speed</label>
-								<input type="range" min="0" max="1" value="0" step=".0001" par="speedx"
-									list="lin-speed-list">
-								<label class="speed-opt"><input type="checkbox" class="speed-flag" dest="speedxloop">loop</label>
-								<label class="speed-opt"><input type="checkbox" class="speed-flag" dest="speedxinv">inv</label>
-								<input type="hidden" par="speedxloop" value="false" isBoolean>
-								<input type="hidden" par="speedxinv" value="false" isBoolean>
-								<!-- stop riempiti da pad-view.js (linearSpeedToSlider) -->
-								<datalist id="lin-speed-list"></datalist>
-								<datalist id="lin-speed-loop-list"></datalist>
-								<span class="spaceright"></span>
+						<section class="card">
+							<header class="card-head">
+								<span class="card-title">Linear</span>
+								<input type="checkbox" checked class="enable-feature linear" dest="enable-linear"
+									isBoolean title="linear motion on/off">
+							</header>
+							<input type="hidden" par="enable-linear" value="true" isBoolean>
+							<div class="card-body card-shape">
+								<div class="card-rows">
+									<div class="card-row">
+										<label>X speed</label>
+										<input type="range" min="0" max="1" value="0" step=".0001" par="speedx"
+											list="lin-speed-list">
+										<label class="speed-opt"><input type="checkbox" class="speed-flag" dest="speedxloop">loop</label>
+										<label class="speed-opt"><input type="checkbox" class="speed-flag" dest="speedxinv">inv</label>
+										<input type="hidden" par="speedxloop" value="false" isBoolean>
+										<input type="hidden" par="speedxinv" value="false" isBoolean>
+										<!-- stop riempiti da pad-view.js (linearSpeedToSlider) -->
+										<datalist id="lin-speed-list"></datalist>
+										<datalist id="lin-speed-loop-list"></datalist>
+										<span class="val spaceright"></span>
+									</div>
+									<div class="card-row">
+										<label>Y speed</label>
+										<input type="range" min="0" max="1" value="0" step=".0001" par="speedy"
+											list="lin-speed-list">
+										<label class="speed-opt"><input type="checkbox" class="speed-flag" dest="speedyloop">loop</label>
+										<label class="speed-opt"><input type="checkbox" class="speed-flag" dest="speedyinv">inv</label>
+										<input type="hidden" par="speedyloop" value="false" isBoolean>
+										<input type="hidden" par="speedyinv" value="false" isBoolean>
+										<span class="val spaceright"></span>
+									</div>
+								</div>
+								<div class="card-shape-box"><canvas id="lin-shape-canvas"></canvas></div>
 							</div>
-							<div class="control-group">
-								<label class="indent">Y speed</label>
-								<input type="range" min="0" max="1" value="0" step=".0001" par="speedy"
-									list="lin-speed-list">
-								<label class="speed-opt"><input type="checkbox" class="speed-flag" dest="speedyloop">loop</label>
-								<label class="speed-opt"><input type="checkbox" class="speed-flag" dest="speedyinv">inv</label>
-								<input type="hidden" par="speedyloop" value="false" isBoolean>
-								<input type="hidden" par="speedyinv" value="false" isBoolean>
-								<span class="spaceright"></span>
-							</div>
-							<canvas id="lin-shape-canvas"></canvas>
+						</section>
 
-						</div>
-
-						<h3>Cyclic <input type="checkbox" checked class="enable-feature cyclic" dest="enable-cyclic"
-								isBoolean>
-						</h3>
-						<input type="hidden" par="enable-cyclic" value="true" isBoolean>
-
-						<div class="lfoshape">
-							<div class="control-group">
-								<label class="indent">Speed</label>
-								<input type="range" min="0" max="1" value=".3" step=".001" par="lfofreq">
-								<span class="spaceright"></span>
+						<section class="card">
+							<header class="card-head">
+								<span class="card-title">Cyclic</span>
+								<input type="checkbox" checked class="enable-feature cyclic" dest="enable-cyclic"
+									isBoolean title="cyclic motion on/off">
+							</header>
+							<input type="hidden" par="enable-cyclic" value="true" isBoolean>
+							<div class="card-body card-shape">
+								<div class="card-rows">
+									<div class="card-row">
+										<label>Speed</label>
+										<input type="range" min="0" max="1" value=".3" step=".001" par="lfofreq">
+										<span class="val spaceright"></span>
+									</div>
+									<div class="card-row">
+										<label>Speed mult</label>
+										<span class="card-selects">
+											<select par="speedmultx">
+											</select>
+											<select par="speedmulty">
+											</select>
+										</span>
+										<span class="val spaceright"></span>
+									</div>
+									<div class="card-row">
+										<label>X ampl</label>
+										<input type="range" id="xlfo-amp" min="0" max="1" value="0" step=".005" par="lfoxamp">
+										<span class="val spaceright"></span>
+									</div>
+									<div class="card-row">
+										<label>Y ampl</label>
+										<input type="range" id="ylfo-amp" min="0" max="1" value="0" step=".005" par="lfoyamp">
+										<span class="val spaceright"></span>
+									</div>
+									<div class="card-row">
+										<label>Shape</label>
+										<span class="card-selects">
+											<select id="lfo-shape" par="lfowave">
+												<option value="0" selected>sine</option>
+												<!-- <option value="1">cosine</option> -->
+												<option value="2">triangle</option>
+												<option value="3">saw up</option>
+												<option value="4">saw down</option>
+												<option value="5">square</option>
+											</select>
+										</span>
+										<span class="val spaceright"></span>
+									</div>
+									<div class="card-row">
+										<label>Phase shift</label>
+										<input type="range" min="0" max="3.141592" value="0" step=".005" par="lfodeltaph">
+										<span class="val spaceright"></span>
+									</div>
+									<div class="card-row">
+										<label>Steps</label>
+										<span class="card-selects">
+											<select par="steps">
+												<option value="0">free run</option>
+												<option value="2">2</option>
+												<option value="3">3</option>
+												<option value="4">4</option>
+												<option value="5">5</option>
+												<option value="6">6</option>
+												<option value="7">7</option>
+												<option value="8">8</option>
+											</select>
+										</span>
+										<span class="val spaceright"></span>
+									</div>
+									<div class="card-row">
+										<label>Step glide</label>
+										<input type="range" min="0" max="1" value="0" step=".005" par="lfostepglide">
+										<span class="val spaceright"></span>
+									</div>
+								</div>
+								<div class="card-shape-box"><canvas id="lfo-shape-canvas"></canvas></div>
 							</div>
-							<div class="control-group">
-								<label class="indent">Speed mult</label>
-								<select par="speedmultx">
-								</select>
-								<select par="speedmulty" style="margin-left: 20px">
-								</select>
-								<span class="spaceright"></span>
-							</div>
-							<div class="control-group">
-								<label class="indent">X Ampl</label>
-								<input type="range" id="xlfo-amp" min="0" max="1" value="0" step=".005" par="lfoxamp">
-								<span class="spaceright"></span>
-							</div>
-							<div class="control-group">
-								<label class="indent">Y Ampl</label>
-								<input type="range" id="xlfo-amp" min="0" max="1" value="0" step=".005" par="lfoyamp">
-								<span class="spaceright"></span>
-							</div>
-							<div class="control-group">
-								<label class="indent">Shape</label>
-								<select id="lfo-shape" par="lfowave">
-									<option value="0" selected>sine</option>
-									<!-- <option value="1">cosine</option> -->
-									<option value="2">triangle</option>
-									<option value="3">saw up</option>
-									<option value="4">saw down</option>
-									<option value="5">square</option>
-								</select>
-								<span class="spaceright"></span>
-							</div>
-
-							<div class="control-group">
-								<label class="indent">Phase shift</label>
-								<input type="range" min="0" max="3.141592" value="0" step=".005" par="lfodeltaph">
-								<span class="spaceright"></span>
-							</div>
-							<div class="control-group">
-								<label class="indent">steps</label>
-								<select par="steps">
-									<option value="0">free run</option>
-									<option value="2">2</option>
-									<option value="3">3</option>
-									<option value="4">4</option>
-									<option value="5">5</option>
-									<option value="6">6</option>
-									<option value="7">7</option>
-									<option value="8">8</option>
-								</select>
-								<span class="spaceright"></span>
-							</div>
-							<div class="control-group">
-								<label class="indent">Step glide</label>
-								<input type="range" min="0" max="1" value="0" step=".005" par="lfostepglide">
-								<span class="spaceright"></span>
-							</div>
-
-							<canvas id="lfo-shape-canvas"></canvas>
-						</div>
-
-
+						</section>
 					</div>
 				</div>
 
 				<!-- tab spectral: tre riquadri (gain, transpose, merge) - v.
 					spectral-spec.md e spectral-view.js -->
-				<div class="spectral-controls sp-tab subpanel hideable no-fullscreen">
+				<div class="spectral-controls card-tab subpanel hideable no-fullscreen">
 					<div class="content">
-						<section class="sp-card sp-levels">
-							<header class="sp-card-head">
-								<span class="sp-card-title">Gain</span>
-								<span class="sp-card-unit">dB</span>
+						<section class="card sp-levels">
+							<header class="card-head">
+								<span class="card-title">Gain</span>
+								<span class="card-unit">dB</span>
 							</header>
-							<div class="sp-card-body">
-								<span class="sp-chip">X</span>
+							<div class="card-body">
+								<span class="chip">X</span>
 								<input type="range" par="gainX" min="-12" max="12" value="0" step="0.1"
 									list="spectral-gain-values" title="gain X (dB), double click = 0">
-								<span class="sp-val" data-show="gainX"></span>
-								<span class="sp-chip">Y</span>
+								<span class="val" data-show="gainX"></span>
+								<span class="chip">Y</span>
 								<input type="range" par="gainY" min="-12" max="12" value="0" step="0.1"
 									list="spectral-gain-values" title="gain Y (dB), double click = 0">
-								<span class="sp-val" data-show="gainY"></span>
-								<span class="sp-chip">Out</span>
+								<span class="val" data-show="gainY"></span>
+								<span class="chip">Out</span>
 								<input type="range" par="gainM" min="-12" max="12" value="0" step="0.1"
 									list="spectral-gain-values" title="gain Out (dB), double click = 0">
-								<span class="sp-val" data-show="gainM"></span>
+								<span class="val" data-show="gainM"></span>
 							</div>
 						</section>
-						<section class="sp-card sp-levels">
-							<header class="sp-card-head">
-								<span class="sp-card-title">Transpose</span>
-								<span class="sp-card-unit">semitones</span>
+						<section class="card sp-levels">
+							<header class="card-head">
+								<span class="card-title">Transpose</span>
+								<span class="card-unit">semitones</span>
 							</header>
-							<div class="sp-card-body">
-								<span class="sp-chip">X</span>
+							<div class="card-body">
+								<span class="chip">X</span>
 								<input type="range" par="transposeX" min="-12" max="12" value="0" step="0.05"
 									list="transpose-values" title="transpose X (semitones), double click = 0">
-								<span class="sp-val" data-show="transposeX"></span>
-								<span class="sp-chip">Y</span>
+								<span class="val" data-show="transposeX"></span>
+								<span class="chip">Y</span>
 								<input type="range" par="transposeY" min="-12" max="12" value="0" step="0.05"
 									list="transpose-values" title="transpose Y (semitones), double click = 0">
-								<span class="sp-val" data-show="transposeY"></span>
-								<span class="sp-chip">Out</span>
+								<span class="val" data-show="transposeY"></span>
+								<span class="chip">Out</span>
 								<input type="range" par="transposeM" min="-12" max="12" value="0" step="0.05"
 									list="transpose-values" title="transpose Out (semitones), double click = 0">
-								<span class="sp-val" data-show="transposeM"></span>
+								<span class="val" data-show="transposeM"></span>
 							</div>
 						</section>
 
@@ -330,18 +351,18 @@
 						</datalist>
 
 						<!-- copie senza par: par-link dice quale controllo pilotano -->
-						<section class="sp-card sp-merge-card">
-							<header class="sp-card-head">
-								<span class="sp-card-title">Merge</span>
+						<section class="card sp-merge-card">
+							<header class="card-head">
+								<span class="card-title">Merge</span>
 							</header>
-							<div class="sp-card-body">
+							<div class="card-body">
 								<div class="sp-merge">
 									<select par-link="merge-mode" title="combine mode"></select>
 									<button class="do-custom-edit" title="edit the combine scripts">✎</button>
 									<span class="sp-side">mix</span>
-									<span class="sp-chip">X</span>
+									<span class="chip">X</span>
 									<input type="range" par-link="merge-mix" title="mix">
-									<span class="sp-chip">Y</span>
+									<span class="chip">Y</span>
 								</div>
 								<div class="sp-params"></div>
 								<datalist id="spectral-param-ticks">
@@ -358,17 +379,17 @@
 
 				<!-- tab eq: gli equalizzatori di X, Y e Out a fisarmonica, gestiti
 					anch'essi da spectral-view.js -->
-				<div class="eq-controls sp-tab subpanel hideable no-fullscreen">
+				<div class="eq-controls card-tab subpanel hideable no-fullscreen">
 					<div class="content">
-						<section class="sp-card sp-eq-card">
-							<header class="sp-card-head">
-								<span class="sp-card-title">EQ</span>
-								<span class="sp-card-unit">5 bands</span>
+						<section class="card sp-eq-card">
+							<header class="card-head">
+								<span class="card-title">EQ</span>
+								<span class="card-unit">5 bands</span>
 							</header>
-							<div class="sp-card-body">
+							<div class="card-body">
 								<div class="sp-section" data-sec="X">
 									<div class="sp-head" title="click to close the editor">
-										<span class="sp-chip">X</span>
+										<span class="chip">X</span>
 										<span class="sp-hint">click the curve to edit</span>
 										<input type="hidden" par="eqX" isString value='{"bypass":false,"bands":[{"on":true,"type":"lowshelf","freq":80,"gain":0,"q":0.7,"slope":12},{"on":true,"type":"peak","freq":250,"gain":0,"q":1},{"on":true,"type":"peak","freq":1000,"gain":0,"q":1},{"on":true,"type":"peak","freq":4000,"gain":0,"q":1},{"on":true,"type":"highshelf","freq":10000,"gain":0,"q":0.7,"slope":12}]}'>
 									</div>
@@ -377,7 +398,7 @@
 								</div>
 								<div class="sp-section" data-sec="Y">
 									<div class="sp-head" title="click to close the editor">
-										<span class="sp-chip">Y</span>
+										<span class="chip">Y</span>
 										<span class="sp-hint">click the curve to edit</span>
 										<input type="hidden" par="eqY" isString value='{"bypass":false,"bands":[{"on":true,"type":"lowshelf","freq":80,"gain":0,"q":0.7,"slope":12},{"on":true,"type":"peak","freq":250,"gain":0,"q":1},{"on":true,"type":"peak","freq":1000,"gain":0,"q":1},{"on":true,"type":"peak","freq":4000,"gain":0,"q":1},{"on":true,"type":"highshelf","freq":10000,"gain":0,"q":0.7,"slope":12}]}'>
 									</div>
@@ -386,7 +407,7 @@
 								</div>
 								<div class="sp-section" data-sec="M">
 									<div class="sp-head" title="click to close the editor">
-										<span class="sp-chip">Out</span>
+										<span class="chip">Out</span>
 										<span class="sp-hint">click the curve to edit</span>
 										<input type="hidden" par="eqM" isString value='{"bypass":false,"bands":[{"on":true,"type":"lowshelf","freq":80,"gain":0,"q":0.7,"slope":12},{"on":true,"type":"peak","freq":250,"gain":0,"q":1},{"on":true,"type":"peak","freq":1000,"gain":0,"q":1},{"on":true,"type":"peak","freq":4000,"gain":0,"q":1},{"on":true,"type":"highshelf","freq":10000,"gain":0,"q":0.7,"slope":12}]}'>
 									</div>
@@ -398,78 +419,95 @@
 					</div>
 				</div>
 
-				<div class="effects-controls subpanel hideable no-fullscreen">
+				<div class="effects-controls card-tab subpanel hideable no-fullscreen">
 					<div class="content">
-						<h3>Audio process</h3>
-						<div class="control-group">
-							<label>Pan</label>
-							<input type="range" par="pan" min="0" max="1" value=".5" step="0.01">
-							<span class="text" id="pan-value"></span>
-						</div>
-						<div class="control-group">
-							<label>Effect</label>
-							<button class="do-custom-effect-edit">✎</button>
-							<!-- popolato da customEffectEdit coi preset dell'audio effect (libreria +
-								utente): selezionarne uno lo applica subito, v. custom-effect-edit.js -->
-							<select id="effect-preset" par="effect-preset" isString>
-							</select>
-						</div>
+						<section class="card">
+							<header class="card-head">
+								<span class="card-title">Audio process</span>
+							</header>
+							<div class="card-body">
+								<div class="card-row">
+									<label>Pan</label>
+									<input type="range" par="pan" min="0" max="1" value=".5" step="0.01">
+									<span class="val" id="pan-value"></span>
+								</div>
+								<div class="card-row">
+									<label>Effect</label>
+									<span class="card-selects">
+										<button class="do-custom-effect-edit" title="edit the effect scripts">✎</button>
+										<!-- popolato da customEffectEdit coi preset dell'audio effect (libreria +
+											utente): selezionarne uno lo applica subito, v. custom-effect-edit.js -->
+										<select id="effect-preset" par="effect-preset" isString>
+										</select>
+									</span>
+								</div>
+							</div>
+						</section>
 
-						<h3>Delay
-							<input type="checkbox" checked class="enable-feature delay" dest="enable-delay" isBoolean>
-						</h3>
-						<input type="hidden" par="enable-delay" value="true" isBoolean>
+						<section class="card">
+							<header class="card-head">
+								<span class="card-title">Delay</span>
+								<input type="checkbox" checked class="enable-feature delay" dest="enable-delay"
+									isBoolean title="delay on/off">
+							</header>
+							<input type="hidden" par="enable-delay" value="true" isBoolean>
+							<div class="card-body">
+								<div class="card-row">
+									<label>L del time</label>
+									<input type="range" par="ldelay" min="0" max="1" value=".35" step="0.005">
+									<span class="val" id="left-delay-value"></span>
+								</div>
+								<div class="card-row">
+									<label>R del time</label>
+									<input type="range" par="rdelay" min="0" max="1" value=".4" step="0.005">
+									<span class="val" id="right-delay-value"></span>
+								</div>
+								<div class="card-row">
+									<label>Feedback</label>
+									<input type="range" par="feedback" min="0" max="1" value="0" step="0.005">
+									<span class="val" id="delay-feedback-value"></span>
+								</div>
+								<div class="card-row">
+									<label>Ping pong</label>
+									<input type="range" par="pingpong" min="0" max="1" value="0" step="0.005">
+									<span class="val" id="delay-pingpong-value"></span>
+								</div>
+								<div class="card-row">
+									<label>HF damp</label>
+									<input type="range" par="lopass" min="0" max="1" value=".95" step="0.005">
+									<span class="val" id="delay-lopass-value"></span>
+								</div>
+								<div class="card-row">
+									<label>Dry-wet</label>
+									<input type="range" par="delmix" min="0" max="1" value="0" step="0.005">
+									<span class="val" id="delay-mix-value"></span>
+								</div>
+							</div>
+						</section>
 
-
-						<div class="control-group">
-							<label>L Del Time</label>
-							<input type="range" par="ldelay" min="0" max="1" value=".35" step="0.005">
-							<span class="text" id="left-delay-value"></span>
-						</div>
-						<div class="control-group">
-							<label>R Del Time</label>
-							<input type="range" par="rdelay" min="0" max="1" value=".4" step="0.005">
-							<span class="text" id="right-delay-value"></span>
-						</div>
-						<div class="control-group">
-							<label>Feedback</label>
-							<input type="range" par="feedback" min="0" max="1" value="0" step="0.005">
-							<span class="text" id="delay-feedback-value"></span>
-						</div>
-						<div class="control-group">
-							<label>Ping pong</label>
-							<input type="range" par="pingpong" min="0" max="1" value="0" step="0.005">
-							<span class="text" id="delay-pingpong-value"></span>
-						</div>
-						<div class="control-group">
-							<label>HF Dump</label>
-							<input type="range" par="lopass" min="0" max="1" value=".95" step="0.005">
-							<span class="text" id="delay-lopass-value"></span>
-						</div>
-						<div class="control-group">
-							<label>Dry-Wet</label>
-							<input type="range" par="delmix" min="0" max="1" value="0" step="0.005">
-							<span class="text" id="delay-mix-value"></span>
-						</div>
-
-						<h3>Reverb
-							<input type="checkbox" checked class="enable-feature reverb" dest="enable-reverb" isBoolean>
-						</h3>
-						<input type="hidden" par="enable-reverb" value="true" isBoolean>
-						<div class="control-group">
-							<label>Rev Type</label>
-							<select par="revtype" isString></select>
-						</div>
-						<div class="control-group">
-							<label>Dry-Wet</label>
-							<input type="range" par="revsend" min="-36" max="0" value="-36" step="0.5">
-							<span class="text" id="reverb-value"></span>
-						</div>
-
+						<section class="card">
+							<header class="card-head">
+								<span class="card-title">Reverb</span>
+								<input type="checkbox" checked class="enable-feature reverb" dest="enable-reverb"
+									isBoolean title="reverb on/off">
+							</header>
+							<input type="hidden" par="enable-reverb" value="true" isBoolean>
+							<div class="card-body">
+								<div class="card-row">
+									<label>Rev type</label>
+									<span class="card-selects">
+										<select par="revtype" isString></select>
+									</span>
+								</div>
+								<div class="card-row">
+									<label>Dry-wet</label>
+									<input type="range" par="revsend" min="-36" max="0" value="-36" step="0.5">
+									<span class="val" id="reverb-value"></span>
+								</div>
+							</div>
+						</section>
 					</div>
-
 				</div>
-
 
 				<div class="help-on-line subpanel hideable">
 					<div class="content" lang="eng">

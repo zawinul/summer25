@@ -27,6 +27,7 @@
 	--pad-help:               #fffff0;
 	--pad-motion:             #fff0f0;
 	--pad-frame:              #000000;
+	--pad-surface:            #ffffff;
 	--cursor:                 #a00000;
 	--cursor-trail:           #700000;
 	--contour:                #e8590c;
@@ -76,8 +77,8 @@
 	/* tab spectral ed eq: riquadri con intestazione grigia come i bottoni dei
 	   modi (--padmode), targhette e slider col colore standard (--accent) */
 	--sp-on-chip:             #ffffff;
-	--sp-bg:                  #ffffff;
-	--sp-card:                #ffffff;
+	--sp-bg:                  rgba(25, 35, 50, 0.1);
+	--sp-card:                rgba(255, 255, 255, 0.82);
 	--sp-card-edge:           #c3cad4;
 	--sp-card-head:           #555555;
 	--sp-on-card-head:        #ffffff;
@@ -89,6 +90,7 @@
 
 	/* ombre */
 	--shadow-container:       0 4px 15px rgba(0, 0, 0, 0.1);
+	--shadow-pad:             0 1px 3px rgba(30, 40, 60, 0.12);
 	--shadow-modal:           0 4px 20px rgba(0, 0, 0, 0.3);
 	--shadow-editor:          0 12px 48px rgba(0, 0, 0, 0.55);
 

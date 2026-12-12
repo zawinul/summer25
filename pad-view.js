@@ -11,6 +11,8 @@ mousepad = (function () {
 
 	// Width of the side bands (top and left) used as waveform rulers
 	let BANDW = 50;
+	// Gap between each band and the central pad area
+	const BANDGAP = 6;
 	// Waveform data for the X and Y axes
 	let waves = { x: {}, y: {} };
 	let xrange, yrange;
@@ -78,6 +80,12 @@ mousepad = (function () {
 		curstatus.mode = mode;
 		$('.hideable').not(modes[mode].show).toggleClass('hidden', true);
 		$('.hideable').filter(modes[mode].show).toggleClass('hidden', false);
+		// i diagrammi del motion prendono la misura dal riquadro che li
+		// contiene: disegnati a tab nascosto avrebbero dimensione zero
+		if (mode == 'motion' || mode == 'motion_temp') {
+			designLFOShape();
+			designLinShape();
+		}
 
 		padModel.checkStatusChange();
 		if (typeof spectralView != 'undefined')
@@ -314,7 +322,7 @@ mousepad = (function () {
 
 	// Redraws both the X and Y centre waveforms (unbounced).
 	function _redrawCenterWaves() {
-		canvases.wave.ctx.clearRect(BANDW, BANDW, w - BANDW, w - BANDW);
+		canvases.wave.ctx.clearRect(space.left, space.top, space.width, space.height);
 		redrawCenterWave('x');
 		redrawCenterWave('y');
 	}
@@ -401,9 +409,12 @@ mousepad = (function () {
 			left = (outer.width() - w) / 2;
 		}
 
-		topband = rect(BANDW, 0, w - BANDW, BANDW);
-		leftband = rect(0, BANDW, BANDW, w - BANDW);
-		space = rect(BANDW, BANDW, w - BANDW, w - BANDW);
+		// le bande restano allineate all'area centrale (stessa x per la banda
+		// in alto, stessa y per quella a sinistra), staccate di BANDGAP pixel
+		let inset = BANDW + BANDGAP;
+		topband = rect(inset, 0, w - inset, BANDW);
+		leftband = rect(0, inset, BANDW, w - inset);
+		space = rect(inset, inset, w - inset, w - inset);
 		inner.css({
 			left: left,
 			top: top,
@@ -422,12 +433,20 @@ mousepad = (function () {
 
 		$('#top-drop-bar').css({ top: topband.top, left: topband.left, width: topband.width, height: topband.height });
 		$('#left-drop-bar').css({ top: leftband.top, left: leftband.left, width: leftband.width, height: leftband.height });
+		// i fondi chiari di bande e area centrale, sotto i canvas: separano le
+		// tre zone al posto dei vecchi bordi scuri
+		for (let [name, r] of [['top', topband], ['left', leftband], ['space', space]]) {
+			let bg = $('.pad-bg-' + name, inner);
+			if (!bg.length)
+				bg = $(`<div class="pad-bg pad-bg-${name}"></div>`).appendTo(inner);
+			bg.css({ top: r.top, left: r.left, width: r.width, height: r.height });
+		}
 		$('.panel-controls').css({ paddingLeft: left, width: w });
 
 		for (let k in canvases)
 			createCanvas(k, w, inner);
 
-		$('.subpanel').css({ paddingLeft: BANDW + 1, paddingTop: BANDW + 1 });
+		$('.subpanel').css({ paddingLeft: space.left, paddingTop: space.top });
 
 		redraw();
 		$('body').css('opacity', 1);
@@ -547,22 +566,20 @@ mousepad = (function () {
 		let wave = waves[index];
 		if (!wave.data && !wave.env)
 			return;
-		let start, end, extent = w - BANDW;
+		let start, extent = space.width;
 		let { min, max, globalmin, globalmax, globalrange } = wave.data
 			? cachedMinMax(wave, 'band', extent, () => getMinMax(wave.data, extent))
 			: getEnvMinMax(wave.env, extent, false);
 		let v0, v1;
 		if (index == 'x') {
-			v0 = BANDW - 5;
-			v1 = 0 + 5;
-			start = BANDW;
-			end = w;
+			v0 = topband.bottom - 5;
+			v1 = topband.top + 5;
+			start = topband.left;
 		}
 		else {
-			v0 = BANDW - 5;
-			v1 = 0 + 5;
-			end = BANDW;
-			start = w;
+			v0 = leftband.right - 5;
+			v1 = leftband.left + 5;
+			start = leftband.bottom;
 		}
 
 		c.lineWidth = 1;
@@ -591,11 +608,6 @@ mousepad = (function () {
 			}
 			c.stroke();
 		}
-
-		c.lineWidth = .5;
-		c.strokeStyle = '#606060';
-		c.strokeRect(space.left, space.top, space.width, space.height)
-
 	}
 
 	// Draw the waveform for `index` axis as a translucent heatmap across the main pad area.
@@ -649,7 +661,8 @@ mousepad = (function () {
 
 	}
 
-	// Size of the small preview diagram drawn for LFO and linear motion shapes.
+	// Max size of the small preview diagram drawn for LFO and linear motion
+	// shapes: it shrinks to fit the canvas box when that is smaller
 	const DSIZE = 130;
 
 	// Render a preview of the current LFO shape inside the motion panel.
@@ -662,7 +675,8 @@ mousepad = (function () {
 		canvas[0].width = w;
 		canvas[0].height = h;
 		let ctx = canvas[0].getContext('2d');
-		let bb = rect(w - DSIZE, (h - DSIZE) / 2, DSIZE, DSIZE);
+		let dsize = Math.min(DSIZE, w, h);
+		let bb = rect(w - dsize, (h - dsize) / 2, dsize, dsize);
 
 		ctx.strokeStyle = "gray";
 
@@ -692,8 +706,8 @@ mousepad = (function () {
 			ph += step;
 			let x = lfowaveX(shape, ph * speedmultx, deltaph);
 			let y = lfowaveY(shape, ph * speedmulty, deltaph);
-			let gx = bb.cx + GW * x * DSIZE / 2;
-			let gy = bb.cy - GW * y * DSIZE / 2;
+			let gx = bb.cx + GW * x * dsize / 2;
+			let gy = bb.cy - GW * y * dsize / 2;
 			ctx.fillRect(gx, gy, 1, 1);
 		}
 
@@ -702,8 +716,8 @@ mousepad = (function () {
 			for (let i = 0; i < NCYCLES * steps; i++) {
 				let x = lfowaveX(shape, ph * speedmultx, deltaph);
 				let y = lfowaveY(shape, ph * speedmulty, deltaph);
-				let gx = bb.cx + GW * x * DSIZE / 2;
-				let gy = bb.cy - GW * y * DSIZE / 2;
+				let gx = bb.cx + GW * x * dsize / 2;
+				let gy = bb.cy - GW * y * dsize / 2;
 				ctx.beginPath();
 				ctx.arc(gx, gy, 4, 0, 2 * Math.PI);
 				ctx.fill();
@@ -720,7 +734,8 @@ mousepad = (function () {
 		canvas[0].width = w;
 		canvas[0].height = h;
 		let ctx = canvas[0].getContext('2d');
-		let bb = rect(w - DSIZE, (h - DSIZE) / 2, DSIZE, DSIZE);
+		let dsize = Math.min(DSIZE, w, h);
+		let bb = rect(w - dsize, (h - dsize) / 2, dsize, dsize);
 
 		ctx.strokeStyle = "gray";
 
@@ -748,10 +763,23 @@ mousepad = (function () {
 			sy = sy * sr / waveY.length;
 		if (sx != 0 || sy != 0) {
 			let angle = Math.atan2(sy, sx);
-			let x = bb.cx + Math.cos(angle) * GW * DSIZE / 2;
-			let y = bb.cy - Math.sin(angle) * GW * DSIZE / 2;
+			let x = bb.cx + Math.cos(angle) * GW * dsize / 2;
+			let y = bb.cy - Math.sin(angle) * GW * dsize / 2;
 			drawArrow(ctx, bb.cx, bb.cy, x, y, { color: '#0056b3' });
 		}
+	}
+
+	// Il cursore (croce rossa, trattini sulle bande, scia) resta nascosto
+	// finche' non si preme play la prima volta: il worker manda lo stato anche
+	// a audio sospeso. Lo accende showCursor(), da togglePause() in model.js
+	let cursorVisible = false;
+
+	function showCursor() {
+		if (cursorVisible)
+			return;
+		cursorVisible = true;
+		if (curOscStatus.posx !== undefined)
+			showOscStatus(curOscStatus);
 	}
 
 	// Update the cursor canvas with the latest oscillator position and LFO offset.
@@ -760,6 +788,8 @@ mousepad = (function () {
 		// if (NO_DRAW)
 		// 	return;
 		curOscStatus = s;
+		if (!cursorVisible)
+			return;
 		let x, y, lx, ly;
 		let c = canvases.cursor.ctx;
 		let cp = canvases.cursorpoint.ctx;
@@ -1072,6 +1102,7 @@ mousepad = (function () {
 		setMode,
 		getMode: () => mode,
 		showOscStatus,
+		showCursor,
 		getStatus: () => padModel.getStatus(),
 		setStatus: x => padModel.setStatus(x),
 		updateMotionUI,
