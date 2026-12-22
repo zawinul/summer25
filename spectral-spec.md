@@ -78,8 +78,8 @@ minore. Lo accettiamo, senza zero padding.
 | `gainX` `gainY` `gainM` | range | −12..+12 dB, step 0.1 | 0 | nuovi; doppio clic → 0 |
 | `eqX` `eqY` `eqM` | hidden, `isString` | JSON (sotto) | EQ piatto | nuovi |
 
-- Tutti vanno dichiarati in `inparams` (`vocoder.js`) con il tipo giusto
-  (skill `/add-param`): `gainX: 0`, `eqX: '<json piatto>'`, ecc.
+- Tutti vanno dichiarati in `inparams` (`vocoder.js`) con il tipo giusto:
+  `gainX: 0`, `eqX: '<json piatto>'`, ecc.
 - I preset li raccolgono da soli, perché sono `[par]`. **Un preset legacy senza
   questi campi** tiene il default HTML (EQ piatto, gain 0) e logga solo il
   parametro mancante.

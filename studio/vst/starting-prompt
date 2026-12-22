@@ -1,0 +1,11 @@
+vorrei iniziare in questa directory uno studio per ora semplicemente teorico, non midificare il progetto.
+Vorrei creare un plugin VST che 'suona' i preset s25. Il progetto attuale è un laboratorio su web con cui si possono sperimentare e salvare file s25, quando un preset è giudicato maturo si può salvarlo su file.
+Il VST può leggere il file ed eseguirlo non modificarlo.
+Per il plugin vorrei usare un motore effeicente come ad esempio cmajor+juce.
+Questo implica che la parte audio dovrebbe essere tradotta in linguaggio cmajor e quindi in wasm, sono aperto ad altre tue proposte.
+Nel player si potrà accedere a tutti i parametri runtime che oggi sono controllabili via midi.
+I custom effect e i custom merge di libreria saranno anch'essi compilati.
+Probabilmente occorrerà rinunciare agli user preset e user merge in quanto sono espressi in javascript e immagino sia arduo immaginare un compilatore automatico.
+Desiderata: Come unica forma di editabilità vorrei che i sorgeti X e/o Y fossero rimpiazzabili a runtime (o al momento dell'installazione) direttamente nel plugin senza dover modificare il preset.
+Fai un'analisi critica di queste richieste, chiedi se qualcosa non è chiaro, individua punti migliorabili.
+Crea un file di specifica e ipotizza una strategia di realizzazione. 

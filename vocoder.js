@@ -155,7 +155,7 @@ let inparams = {
 	// set-status lasciava lfox a NaN per sempre - e un NaN in posx+lfox finisce
 	// in starts, che e' una Int32Array: NaN diventa 0 e l'analisi legge sempre
 	// il campione 0, cioe' suono con lo spettro immobile. Ogni parametro va
-	// dichiarato qui col tipo giusto (v. CLAUDE.md e la skill /add-param)
+	// dichiarato qui col tipo giusto (v. CLAUDE.md)
 	lfostepglide: 0,
 
 	scale: 1,

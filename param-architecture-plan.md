@@ -51,8 +51,8 @@ paralleli**:
    non sono coperti dal giro generico di `restoreDataV2`/`saveBytes`.
 3. **Il worker** (`vocoder.js:32` `inparams`) ha già, di fatto, uno **schema
    tipato** dei parametri lato worker: un default per nome con un tipo
-   implicito, usato da `set-status` per coercire ogni valore in arrivo
-   (vedi `/add-param` skill). È l'unico posto oggi che assomiglia a un vero
+   implicito, usato da `set-status` per coercire ogni valore in arrivo.
+   È l'unico posto oggi che assomiglia a un vero
    "modello" dei parametri — ma vive nel worker, non è raggiungibile dal
    thread principale, e copre solo i parametri che arrivano a `vocoder.js`
    (non quelli diretti al worklet, es. delay/pan/transpose via
