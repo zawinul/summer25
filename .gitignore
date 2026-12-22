@@ -67,3 +67,6 @@ todo.txt
 
 # Directory old (contiene versioni precedenti)
 old/
+
+# Seed di OpenSSL
+.rnd
