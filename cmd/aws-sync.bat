@@ -1,3 +1,2 @@
-aws s3 sync . s3://summer2025/beta  --profile paolo --exclude ".git/*" --exclude "old/*" --exclude ".vscode/*" --exclude "jump/*" --exclude ".claude/*" --exclude CLAUDE.md --exclude "*.pem" 
-aws cloudfront create-invalidation --profile paolo --distribution-id E2JWA9LYKXJDBA --paths "/*"
-
+aws s3 sync . s3://summer2025 --profile paolo-operator --exclude ".git*" --exclude "old/*" --exclude "beta/*" --exclude ".vscode/*" --exclude ".claude/*" --exclude "jump/*" --exclude "cmd/*" --exclude "studio/*" --exclude "node_modules/*" --exclude "*.md" --exclude "*.bat" --exclude "*.less" --exclude "*.pem" --exclude ".rnd" --exclude "*.log" --exclude "package*.json" --exclude "eslint.config.mjs" --exclude "appunti.txt" --exclude "todo.txt" --exclude "data/waves/makelist.js" --exclude "data/help/*.backup.html" --exclude "data/help/*.save.html" --exclude "*.pxz"
+aws cloudfront create-invalidation --profile paolo-operator --distribution-id E2JWA9LYKXJDBA --paths "/*"
