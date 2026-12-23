@@ -72,7 +72,7 @@ Presets auto-collect every `[par]` element, so adding a control changes the `.s2
 
 Integration branch is **`master`** (not `main`). Commit messages are short and usually Italian.
 
-**Do not deploy.** The `aws-sync.bat` / `cmd\aws-refresh-cache.bat` scripts push to S3 and invalidate CloudFront; leave them to the user. Note the root `aws-sync.bat` does not exclude `old/` (~700 MB) while `cmd\aws-sync.bat` does.
+**Do not deploy** unless the user explicitly asks. `cmd\aws-sync.bat` (run from the repo root) syncs to S3, without `--delete`, and invalidates CloudFront. Bump `APP_VERSION` in `index.html` first.
 
 ## Gotchas
 
