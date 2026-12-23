@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" font-family="Segoe UI, Arial, sans-serif">
+	<title>Summer 25 audio flow</title>
+	<rect width="1600" height="900" fill="#ffffff"/>
+	
+	<!-- sorgente X: sample, analisi, spettro, transpose/EQ/gain -->
+	<text x="155" y="73" font-size="22" text-anchor="middle" fill="#333333" >sample X / audio in</text>
+	<rect x="50" y="85" width="210" height="130" rx="8" fill="#eef5ff" stroke="#0056b3" stroke-width="2.5"/>
+	<path d="M64 150L65 147.8L66 141.8L67 133.2L68 124.1L69.1 116.4L70.1 112.2L71.1 113L72.1 122.8L73.1 135.9L74.1 150L75.1 163.7L76.1 175.7L77.1 184.9L78.2 190.4L79.2 191.9L80.2 189.2L81.2 182.9L82.2 173.6L83.2 162.2L84.2 150L85.2 138.1L86.2 127.8L87.3 119.8L88.3 115L89.3 113.8L90.3 116L91.3 121.5L92.3 129.6L93.3 139.4L94.3 150L95.3 160.3L96.4 169.3L97.4 176.1L98.4 180.3L99.4 181.4L100.4 179.4L101.4 174.7L102.4 167.7L103.4 159.1L104.4 150L105.5 141.1L106.5 133.3L107.5 127.4L108.5 123.8L109.5 122.9L110.5 124.6L111.5 128.7L112.5 134.7L113.5 142.1L114.6 150L115.6 157.7L116.6 164.4L117.6 169.6L118.6 172.7L119.6 173.5L120.6 172L121.6 168.5L122.6 163.2L123.7 156.9L124.7 150L125.7 143.3L126.7 137.5L127.7 133.1L128.7 130.4L129.7 129.7L130.7 130.9L131.7 134L132.8 138.6L133.8 144.1L134.8 150L135.8 155.8L136.8 160.8L137.8 164.7L138.8 167L139.8 167.6L140.8 166.5L141.9 163.8L142.9 159.9L143.9 155.1L144.9 150L145.9 145L146.9 140.6L147.9 137.3L148.9 135.3L149.9 134.8L151 135.7L152 138L153 141.4L154 145.6L155 150L156 154.3L157 158.1L158 161L159 162.7L160.1 163.2L161.1 162.4L162.1 160.4L163.1 157.4L164.1 153.8L165.1 150L166.1 146.3L167.1 143L168.1 140.5L169.2 139L170.2 138.6L171.2 139.3L172.2 141L173.2 143.6L174.2 146.7L175.2 150L176.2 153.2L177.2 156.1L178.3 158.2L179.3 159.5L180.3 159.9L181.3 159.3L182.3 157.8L183.3 155.6L184.3 152.9L185.3 150L186.3 147.2L187.4 144.8L188.4 142.9L189.4 141.8L190.4 141.5L191.4 142L192.4 143.3L193.4 145.2L194.4 147.5L195.4 150L196.5 152.4L197.5 154.5L198.5 156.2L199.5 157.1L200.5 157.4L201.5 156.9L202.5 155.8L203.5 154.2L204.5 152.2L205.6 150L206.6 147.9L207.6 146.1L208.6 144.7L209.6 143.8L210.6 143.6L211.6 144L212.6 145L213.6 146.4L214.7 148.1L215.7 150L216.7 151.8L217.7 153.4L218.7 154.6L219.7 155.3L220.7 155.5L221.7 155.2L222.7 154.4L223.8 153.1L224.8 151.6L225.8 150L226.8 148.4L227.8 147.1L228.8 146L229.8 145.4L230.8 145.2L231.8 145.5L232.9 146.2L233.9 147.3L234.9 148.6L235.9 150L236.9 151.4L237.9 152.5L238.9 153.5L239.9 154L240.9 154.2L242 153.9L243 153.3L244 152.3L245 151.2L246 150" fill="none" stroke="#0056b3" stroke-width="2" stroke-linejoin="round"/>
+	<path d="M118.6 85V230" fill="none" stroke="#a00000" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M118.6 217l-8 15h16z" fill="#a00000"/>
+	<text x="118.6" y="252" font-size="20" text-anchor="middle" fill="#a00000">cursor X</text>
+	<path d="M260 150H400" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M410 150l-13 -6.5v13z" fill="#333333"/>
+	<circle cx="335" cy="150" r="16" fill="#333333"/>
+	<text x="335" y="102" font-size="18" text-anchor="middle" fill="#333333" >ph vocoder</text>
+	<text x="335" y="123" font-size="18" text-anchor="middle" fill="#333333" >analysis</text>
+	<text x="515" y="73" font-size="22" text-anchor="middle" fill="#333333" >spectrum X</text>
+	<rect x="410" y="85" width="210" height="130" rx="8" fill="#fff4ec" stroke="#e8590c" stroke-width="2.5"/>
+	<path d="M428.1 202V190.3M436.4 202V146.8M444.7 202V99.1M453 202V146.7M461.2 202V188M469.5 202V169.2M477.8 202V133.4M486 202V169.4M494.3 202V193.4M502.6 202V180M510.9 202V157.9M519.1 202V180.1M527.4 202V194.9M535.7 202V187.7M544 202V175.5M552.2 202V187.7M560.5 202V196.3M568.8 202V197.1M577 202V197.1M585.3 202V197.1M593.6 202V197.1M601.9 202V197.1" fill="none" stroke="#e8590c" stroke-width="5" stroke-linejoin="round"/>
+	<path d="M620 150H660" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M670 150l-13 -6.5v13z" fill="#333333"/>
+	<rect x="670" y="85" width="170" height="130" rx="8" fill="#fff4ec" stroke="#e8590c" stroke-width="2.5"/>
+	<path d="M670 128.5h170M670 171.5h170" fill="none" stroke="#e8590c" stroke-width="1.2" stroke-linejoin="round"/>
+	<text x="755" y="113.7" font-size="20" text-anchor="middle" fill="#333333" >transpose X</text>
+	<text x="755" y="157" font-size="20" text-anchor="middle" fill="#333333" >EQ X</text>
+	<text x="755" y="200.3" font-size="20" text-anchor="middle" fill="#333333" >gain X</text>
+	<path d="M840 150H920V275" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	
+	<!-- sorgente Y: sample, analisi, spettro, transpose/EQ/gain -->
+	<text x="155" y="323" font-size="22" text-anchor="middle" fill="#333333" >sample Y / audio in</text>
+	<rect x="50" y="335" width="210" height="130" rx="8" fill="#eef5ff" stroke="#0056b3" stroke-width="2.5"/>
+	<path d="M64 400L65 390.8L66 385.6L67 386.4L68 392.2L69.1 400.1L70.1 406.4L71.1 408.8L72.1 407.6L73.1 404.6L74.1 402.1L75.1 401.3L76.1 401.4L77.1 400.7L78.2 397.7L79.2 392.8L80.2 388.4L81.2 387.8L82.2 392.7L83.2 402.4L84.2 413L85.2 419.6L86.2 418.4L87.3 409.5L88.3 396.5L89.3 385.1L90.3 380.1L91.3 383.3L92.3 392.2L93.3 402L94.3 408.6L95.3 410L96.4 407.9L97.4 405.5L98.4 405.1L99.4 406.4L100.4 406.6L101.4 402.8L102.4 394L103.4 383.2L104.4 376.2L105.5 378.1L106.5 390.5L107.5 409.3L108.5 426.4L109.5 433.8L110.5 427.5L111.5 410L112.5 389.4L113.5 374.6L114.6 371.3L115.6 379L116.6 392.2L117.6 403.7L118.6 409.3L119.6 409.2L120.6 407.6L121.6 408.6L122.6 412.9L123.7 416.8L124.7 414.9L125.7 403.7L126.7 385.4L127.7 367.8L128.7 360.4L129.7 369.2L130.7 392.5L131.7 420.9L132.8 441.8L133.8 445.7L134.8 431.3L135.8 406L136.8 381.5L137.8 368.1L138.8 369L139.8 380.2L140.8 393.4L141.9 402L142.9 404.2L143.9 403.9L144.9 406.4L145.9 414.1L146.9 423.8L147.9 428.1L148.9 420.5L149.9 400.3L151 374.5L152 355L153 352.2L154 369.4L155 400L156 430.6L157 447.8L158 445L159 425.5L160.1 399.7L161.1 379.5L162.1 371.9L163.1 376.2L164.1 385.9L165.1 393.6L166.1 396.1L167.1 395.8L168.1 398L169.2 406.6L170.2 419.8L171.2 431L172.2 431.9L173.2 418.5L174.2 394L175.2 368.7L176.2 354.3L177.2 358.2L178.3 379.1L179.3 407.5L180.3 430.8L181.3 439.6L182.3 432.2L183.3 414.6L184.3 396.3L185.3 385.1L186.3 383.2L187.4 387.1L188.4 391.4L189.4 392.4L190.4 390.8L191.4 390.7L192.4 396.3L193.4 407.8L194.4 421L195.4 428.7L196.5 425.4L197.5 410.6L198.5 390L199.5 372.5L200.5 366.2L201.5 373.6L202.5 390.7L203.5 409.5L204.5 421.9L205.6 423.8L206.6 416.8L207.6 406L208.6 397.2L209.6 393.4L210.6 393.6L211.6 394.9L212.6 394.5L213.6 392.1L214.7 390L215.7 391.4L216.7 398L217.7 407.8L218.7 416.7L219.7 419.9L220.7 414.9L221.7 403.5L222.7 390.5L223.8 381.6L224.8 380.4L225.8 387L226.8 397.6L227.8 407.3L228.8 412.2L229.8 411.6L230.8 407.2L231.8 402.3L232.9 399.3L233.9 398.6L234.9 398.7L235.9 397.9L236.9 395.4L237.9 392.4L238.9 391.2L239.9 393.6L240.9 399.9L242 407.8L243 413.6L244 414.4L245 409.2L246 400" fill="none" stroke="#0056b3" stroke-width="2" stroke-linejoin="round"/>
+	<path d="M176.8 335V480" fill="none" stroke="#a00000" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M176.8 467l-8 15h16z" fill="#a00000"/>
+	<text x="176.8" y="502" font-size="20" text-anchor="middle" fill="#a00000">cursor Y</text>
+	<path d="M260 400H400" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M410 400l-13 -6.5v13z" fill="#333333"/>
+	<circle cx="335" cy="400" r="16" fill="#333333"/>
+	<text x="335" y="352" font-size="18" text-anchor="middle" fill="#333333" >ph vocoder</text>
+	<text x="335" y="373" font-size="18" text-anchor="middle" fill="#333333" >analysis</text>
+	<text x="515" y="323" font-size="22" text-anchor="middle" fill="#333333" >spectrum Y</text>
+	<rect x="410" y="335" width="210" height="130" rx="8" fill="#fff4ec" stroke="#e8590c" stroke-width="2.5"/>
+	<path d="M428.1 452V447.1M436.4 452V446.6M444.7 452V441.1M453 452V420.4M461.2 452V403M469.5 452V420.3M477.8 452V441.1M486 452V446M494.3 452V443.3M502.6 452V431.7M510.9 452V405.3M519.1 452V370.9M527.4 452V354M535.7 452V370.9M544 452V405.3M552.2 452V431.2M560.5 452V436.7M568.8 452V416.8M577 452V398M585.3 452V417.4M593.6 452V440.5M601.9 452V446.6" fill="none" stroke="#e8590c" stroke-width="5" stroke-linejoin="round"/>
+	<path d="M620 400H660" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M670 400l-13 -6.5v13z" fill="#333333"/>
+	<rect x="670" y="335" width="170" height="130" rx="8" fill="#fff4ec" stroke="#e8590c" stroke-width="2.5"/>
+	<path d="M670 378.5h170M670 421.5h170" fill="none" stroke="#e8590c" stroke-width="1.2" stroke-linejoin="round"/>
+	<text x="755" y="363.7" font-size="20" text-anchor="middle" fill="#333333" >transpose Y</text>
+	<text x="755" y="407" font-size="20" text-anchor="middle" fill="#333333" >EQ Y</text>
+	<text x="755" y="450.3" font-size="20" text-anchor="middle" fill="#333333" >gain Y</text>
+	<path d="M840 400H920V275" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	
+	<!-- merge e spettro risultante -->
+	<path d="M920 275H990" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M1000 275l-13 -6.5v13z" fill="#333333"/>
+	<circle cx="920" cy="275" r="16" fill="#333333"/>
+	<text x="866" y="282" font-size="20" text-anchor="middle" fill="#333333" >merge</text>
+	<text x="1115" y="198" font-size="22" text-anchor="middle" fill="#333333" >merged spectrum</text>
+	<rect x="1000" y="210" width="230" height="130" rx="8" fill="#fff4ec" stroke="#e8590c" stroke-width="2.5"/>
+	<path d="M1018.6 327V317M1027.8 327V280.1M1037 327V239.5M1046.1 327V280M1055.3 327V285.3M1064.5 327V299.1M1073.7 327V268.7M1082.9 327V299.3M1092 327V319.6M1101.2 327V308.3M1110.4 327V287.3M1119.6 327V258M1128.8 327V243.7M1138 327V258M1147.1 327V287.3M1156.3 327V309.3M1165.5 327V314M1174.7 327V297M1183.9 327V281.1M1193 327V297.6M1202.2 327V317.2M1211.4 327V322.4" fill="none" stroke="#e8590c" stroke-width="5" stroke-linejoin="round"/>
+	<path d="M1230 275H1280" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M1290 275l-13 -6.5v13z" fill="#333333"/>
+	<rect x="1290" y="210" width="170" height="130" rx="8" fill="#fff4ec" stroke="#e8590c" stroke-width="2.5"/>
+	<path d="M1290 253.5h170M1290 296.5h170" fill="none" stroke="#e8590c" stroke-width="1.2" stroke-linejoin="round"/>
+	<text x="1375" y="238.7" font-size="20" text-anchor="middle" fill="#333333" >transpose M</text>
+	<text x="1375" y="282" font-size="20" text-anchor="middle" fill="#333333" >EQ M</text>
+	<text x="1375" y="325.3" font-size="20" text-anchor="middle" fill="#333333" >gain M</text>
+	
+	<!-- ritorno a capo e risintesi -->
+	<path d="M1460 275H1530V555H65V700H220" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M230 700l-13 -6.5v13z" fill="#333333"/>
+	<circle cx="145" cy="700" r="16" fill="#333333"/>
+	<text x="145" y="652" font-size="18" text-anchor="middle" fill="#333333" >ph vocoder</text>
+	<text x="145" y="673" font-size="18" text-anchor="middle" fill="#333333" >resynthesis</text>
+	<text x="335" y="623" font-size="22" text-anchor="middle" fill="#333333" >merged audio</text>
+	<rect x="230" y="635" width="210" height="130" rx="8" fill="#eef5ff" stroke="#0056b3" stroke-width="2.5"/>
+	<path d="M244 700L245 693.6L246 687.1L247 682.4L248 680.2L249.1 679.9L250.1 680.8L251.1 682.7L252.1 687.8L253.1 694L254.1 701.2L255.1 708.9L256.1 716.2L257.1 721.3L258.2 723L259.2 721.2L260.2 717.2L261.2 713L262.2 710.1L263.2 708.7L264.2 707.2L265.2 703.6L266.2 696.8L267.3 687.1L268.3 677.1L269.3 670L270.3 668.7L271.3 673.7L272.3 683.5L273.3 694.8L274.3 704.7L275.3 711.7L276.4 715.9L277.4 718.7L278.4 720.9L279.4 722.3L280.4 721.3L281.4 716.3L282.4 707.3L283.4 696.3L284.4 686.9L285.5 682.6L286.5 684.8L287.5 691.6L288.5 698.8L289.5 702.3L290.5 699.8L291.5 692.7L292.5 685L293.5 681.3L294.6 684.2L295.6 693.1L296.6 704.4L297.6 713.8L298.6 718.7L299.6 719.2L300.6 717.4L301.6 715.8L302.6 715L303.7 713.4L304.7 708.2L305.7 698L306.7 684.5L307.7 672.1L308.7 666.5L309.7 670.9L310.7 684.4L311.7 701.9L312.8 716.1L313.8 721.6L314.8 717.2L315.8 706.8L316.8 696.3L317.8 691.2L318.8 693.1L319.8 699.7L320.8 706.3L321.9 709.4L322.9 708.3L323.9 705.2L324.9 703.5L325.9 704.8L326.9 707.5L327.9 707.8L328.9 702.5L329.9 691L331 677.4L332 668L333 668.6L334 680.5L335 700L336 719.4L337 731.1L338 731.4L339 721.6L340.1 707.7L341.1 696.1L342.1 690.8L343.1 691.4L344.1 694.5L345.1 696.5L346.1 695.6L347.1 693.5L348.1 693.2L349.2 697L350.2 704.1L351.2 710.6L352.2 712.2L353.2 706.3L354.2 694.7L355.2 682.8L356.2 676.8L357.2 680.7L358.3 693.4L359.3 709.8L360.3 722.8L361.3 727.3L362.3 722.4L363.3 711.4L364.3 699.7L365.3 691.8L366.3 689.1L367.4 689.8L368.4 691L369.4 690.9L370.4 689.8L371.4 690.1L372.4 693.9L373.4 701.4L374.4 710L375.4 715.8L376.5 715.4L377.5 708.6L378.5 698.2L379.5 689.2L380.5 685.8L381.5 689.6L382.5 698.4L383.5 707.7L384.5 713.3L385.6 713.1L386.6 708L387.6 700.9L388.6 695.3L389.6 692.6L390.6 692.7L391.6 693.6L392.6 693.9L393.6 693.5L394.7 693.4L395.7 695.3L396.7 700L397.7 706.4L398.7 712L399.7 714.1L400.7 711.5L401.7 705.1L402.7 697.4L403.8 691.7L404.8 690.2L405.8 692.8L406.8 697.7L407.8 702.2L408.8 704.3L409.8 703.6L410.8 701.1L411.8 698.6L412.9 697.4L413.9 697.6L414.9 698.5L415.9 698.8L416.9 698.3L417.9 697.4L418.9 697.2L419.9 698.9L420.9 702.4L422 706.6L423 709.4L424 709.3L425 705.8L426 700" fill="none" stroke="#0056b3" stroke-width="2" stroke-linejoin="round"/>
+	
+	<!-- effetti: ingresso mono, poi stereo -->
+	<path d="M440 700H500" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M510 700l-13 -6.5v13z" fill="#333333"/>
+	<rect x="510" y="635" width="170" height="130" rx="8" fill="#f0f0f0" stroke="#555555" stroke-width="2.5"/>
+	<text x="595" y="695" font-size="22" text-anchor="middle" fill="#333333" >custom</text>
+	<text x="595" y="722" font-size="22" text-anchor="middle" fill="#333333" >effect</text>
+	<rect x="770" y="635" width="170" height="130" rx="8" fill="#f0f0f0" stroke="#555555" stroke-width="2.5"/>
+	<text x="855" y="695" font-size="22" text-anchor="middle" fill="#333333" >stereo</text>
+	<text x="855" y="722" font-size="22" text-anchor="middle" fill="#333333" >delay</text>
+	<rect x="1030" y="635" width="170" height="130" rx="8" fill="#f0f0f0" stroke="#555555" stroke-width="2.5"/>
+	<text x="1115" y="707" font-size="22" text-anchor="middle" fill="#333333" >reverb</text>
+	<path d="M680 675H760" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M770 675l-13 -6.5v13z" fill="#333333"/>
+	<path d="M680 725H760" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M770 725l-13 -6.5v13z" fill="#333333"/>
+	<text x="702" y="667" font-size="18" text-anchor="middle" fill="#333333" >L</text>
+	<text x="702" y="748" font-size="18" text-anchor="middle" fill="#333333" >R</text>
+	<path d="M940 675H1020" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M1030 675l-13 -6.5v13z" fill="#333333"/>
+	<path d="M940 725H1020" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M1030 725l-13 -6.5v13z" fill="#333333"/>
+	<text x="962" y="667" font-size="18" text-anchor="middle" fill="#333333" >L</text>
+	<text x="962" y="748" font-size="18" text-anchor="middle" fill="#333333" >R</text>
+	<path d="M1200 675H1320" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M1330 675l-13 -6.5v13z" fill="#333333"/>
+	<path d="M1200 725H1320" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M1330 725l-13 -6.5v13z" fill="#333333"/>
+	<text x="1222" y="667" font-size="18" text-anchor="middle" fill="#333333" >L</text>
+	<text x="1222" y="748" font-size="18" text-anchor="middle" fill="#333333" >R</text>
+	
+	<!-- uscita e registrazione -->
+	<path d="M1240 725V855" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M1240 855H1320" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M1330 855l-13 -6.5v13z" fill="#333333"/>
+	<path d="M1275 712V738" fill="none" stroke="#ffffff" stroke-width="12" stroke-linejoin="round"/>
+	<path d="M1262 725H1288" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M1262 725H1268M1282 725H1288" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M1275 675V825H1320" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<path d="M1330 825l-13 -6.5v13z" fill="#333333"/>
+	<circle cx="1240" cy="725" r="5" fill="#333333"/>
+	<circle cx="1275" cy="675" r="5" fill="#333333"/>
+	<rect x="1330" y="650" width="220" height="100" rx="8" fill="#eef5ff" stroke="#0056b3" stroke-width="2.5"/>
+	<text x="1440" y="707" font-size="22" text-anchor="middle" fill="#333333" >output</text>
+	<rect x="1330" y="800" width="220" height="80" rx="8" fill="#eef5ff" stroke="#0056b3" stroke-width="2.5"/>
+	<text x="1440" y="847" font-size="22" text-anchor="middle" fill="#333333" >record</text>
+	
+	<!-- legenda -->
+	<rect x="50" y="836" width="26" height="20" rx="4" fill="#eef5ff" stroke="#0056b3" stroke-width="2"/>
+	<text x="86" y="852" font-size="18" fill="#333333">audio</text>
+	<rect x="170" y="836" width="26" height="20" rx="4" fill="#fff4ec" stroke="#e8590c" stroke-width="2"/>
+	<text x="206" y="852" font-size="18" fill="#333333">spectrum</text>
+	<rect x="320" y="836" width="26" height="20" rx="4" fill="#f0f0f0" stroke="#555555" stroke-width="2"/>
+	<text x="356" y="852" font-size="18" fill="#333333">effect</text>
+	<circle cx="450" cy="846" r="9" fill="#333333"/>
+	<text x="468" y="852" font-size="18" fill="#333333">operator</text>
+	<path d="M580 846h36" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<text x="626" y="852" font-size="18" fill="#333333">mono</text>
+	<path d="M710 841h36M710 851h36" fill="none" stroke="#333333" stroke-width="2.5" stroke-linejoin="round"/>
+	<text x="756" y="852" font-size="18" fill="#333333">stereo</text>
+</svg>
