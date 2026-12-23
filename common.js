@@ -586,12 +586,22 @@ const EQ_BAND_DEFAULTS = [
 	{ on: true, type: 'highshelf', freq: 10000, gain: 0, q: 0.7, slope: 12 },
 ];
 
+// EQ "free": curva a segmenti fra punti {freq, gain}, dritti in log(f) / dB.
+// Un punto a EQ_FREE_DB_MIN vale gain 0 esatto (-inf dB), non -60 dB. Due punti
+// alla stessa frequenza fanno un taglio verticale
+const EQ_TYPES = ['bands', 'free'];
+const EQ_FREE_DB_MIN = -60;
+
+function eqDefaultPoints() {
+	return [{ freq: EQ_FREQ_MIN, gain: 0 }, { freq: EQ_FREQ_MAX, gain: 0 }];
+}
+
 function eqDefaultBand(i) {
 	return Object.assign({}, EQ_BAND_DEFAULTS[i]);
 }
 
 function eqDefault() {
-	return { bypass: false, bands: EQ_BAND_DEFAULTS.map((b, i) => eqDefaultBand(i)) };
+	return { type: 'bands', bypass: false, bands: EQ_BAND_DEFAULTS.map((b, i) => eqDefaultBand(i)), points: eqDefaultPoints() };
 }
 
 // JSON dell'EQ piatto: default degli hidden [par] eqX/eqY/eqM e di inparams
@@ -647,6 +657,17 @@ function eqParse(src, logFn) {
 		if (i == 0 || i == 4)
 			d.slope = EQ_SLOPES.indexOf(Number(b.slope)) >= 0 ? Number(b.slope) : 12;
 	}
+	// type e points mancano nei preset precedenti all'EQ free: restano i default
+	if (EQ_TYPES.indexOf(o.type) >= 0)
+		eq.type = o.type;
+	if (Array.isArray(o.points) && o.points.length) {
+		eq.points = o.points.map((p, i) => ({
+			freq: num(p && p.freq, EQ_FREQ_MIN, EQ_FREQ_MAX, 1000, `punto ${i + 1}: freq`),
+			gain: num(p && p.gain, EQ_FREE_DB_MIN, EQ_CURVE_MAX_DB, 0, `punto ${i + 1}: gain`),
+		}));
+		// sort stabile: due punti alla stessa frequenza tengono il loro ordine
+		eq.points.sort((a, b) => a.freq - b.freq);
+	}
 	return eq;
 }
 
@@ -659,7 +680,7 @@ function eqBandActive(b) {
 
 // EQ piatto o in bypass: la curva vale 1 ovunque
 function eqIsFlat(eq) {
-	return eq.bypass || !eq.bands.some(eqBandActive);
+	return eq.bypass || !(eq.type == 'free' ? eq.points.some(p => p.gain != 0) : eq.bands.some(eqBandActive));
 }
 
 // coefficienti RBJ della banda, piu' l'esponente da dare a |H|^2 (sezioni
@@ -726,6 +747,24 @@ function eqBandAmp(c, f) {
 	return Math.sqrt(m2);
 }
 
+// ampiezza della curva free alla frequenza f; costante fuori dai punti estremi
+function eqFreeAmp(points, f) {
+	const n = points.length;
+	let i = 0;
+	while (i < n && points[i].freq <= f)
+		i++;
+	let db;
+	if (i == 0)
+		db = points[0].gain;
+	else if (i == n)
+		db = points[n - 1].gain;
+	else {
+		const a = points[i - 1], b = points[i];
+		db = a.gain + (b.gain - a.gain) * Math.log(f / a.freq) / Math.log(b.freq / a.freq);
+	}
+	return db <= EQ_FREE_DB_MIN ? 0 : Math.pow(10, db / 20);
+}
+
 // curva totale (ampiezze) sulle frequenze freqs[i] -> out[i]: prodotto delle
 // bande attive, col tetto di EQ_CURVE_MAX_DB, per gainLin (gain di sezione,
 // lineare, applicato dopo il tetto). Ritorna out.
@@ -733,6 +772,11 @@ function eqResponse(eq, freqs, sampleRate, out, gainLin) {
 	if (gainLin === undefined)
 		gainLin = 1;
 	out = out || new Float32Array(freqs.length);
+	if (eq.type == 'free' && !eq.bypass) {
+		for (let i = 0; i < freqs.length; i++)
+			out[i] = eqFreeAmp(eq.points, freqs[i]) * gainLin;
+		return out;
+	}
 	const coefs = eq.bypass ? [] : eq.bands.filter(eqBandActive).map(b => eqBandCoefs(b, sampleRate));
 	const cap = Math.pow(10, EQ_CURVE_MAX_DB / 20);
 	for (let i = 0; i < freqs.length; i++) {

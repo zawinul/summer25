@@ -2200,6 +2200,48 @@ body#the-body.fullscreen .no-fullscreen {
 		overflow-x: auto;
 	}
 
+	// scelta 5 bands / free nell'intestazione del riquadro EQ
+	.sp-eq-type {
+		margin-left: auto;
+		display: flex;
+	}
+
+	.sp-eq-type button {
+		margin: 0;
+		padding: 1px 8px;
+		font: inherit;
+		font-size: 11px;
+		color: var(--sp-card-head-muted);
+		background: none;
+		border: 1px solid var(--sp-card-head-muted);
+		border-radius: 0;
+		cursor: pointer;
+	}
+
+	.sp-eq-type button + button {
+		border-left: 0;
+	}
+
+	.sp-eq-type button.on {
+		color: var(--sp-on-chip);
+		background-color: var(--accent);
+	}
+
+	.sp-free-hint {
+		display: none;
+		margin-top: 4px;
+		font-size: 12px;
+		color: var(--sp-ink-muted);
+	}
+
+	.sp-section.open.free .sp-free-hint {
+		display: block;
+	}
+
+	.sp-section.open.free .sp-values {
+		display: none;
+	}
+
 	.sp-table {
 		border-collapse: collapse;
 		width: 100%;

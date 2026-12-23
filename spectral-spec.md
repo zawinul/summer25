@@ -55,6 +55,18 @@ Y: analisi → transpose Y → EQ Y × gain Y ─┘
 - EQ piatto = tutte le bande a 0 dB e i cut spenti, cioè la curva vale 1
   ovunque. Quando l'EQ è piatto, o in bypass, il worker salta la moltiplicazione.
 
+### 3.1b EQ free
+
+Alternativo alle 5 bande, scelto col selettore `5 bands | Free` (unico per X, Y
+e Out). La curva è fatta di segmenti fra punti `{freq, gain}`, dritti in
+log(f) / dB, e resta costante oltre il primo e l'ultimo punto.
+
+- Gain da −60 a +12 dB. **−60 vale −∞**: il gain del bin è 0 esatto.
+- Due punti alla stessa frequenza fanno un taglio verticale.
+- Default: due punti a 0 dB, a 20 Hz e a 20 kHz (piatto).
+- Bande e punti sono indipendenti: cambiare tipo non li tocca, e il preset li
+  salva entrambi. Un preset senza `type`/`points` usa le 5 bande, con free piatto.
+
 ### 3.2 Calcolo condiviso
 
 La funzione `params → curva` sta in **`common.js`** (niente DOM), così il main
@@ -93,6 +105,7 @@ Formato JSON (`eqX` ecc.):
 
 ```json
 {
+  "type": "bands",
   "bypass": false,
   "bands": [
     { "on": true, "type": "lowshelf",  "freq": 80,    "gain": 0, "q": 0.7, "slope": 12 },
@@ -100,11 +113,12 @@ Formato JSON (`eqX` ecc.):
     { "on": true, "type": "peak",      "freq": 1000,  "gain": 0, "q": 1 },
     { "on": true, "type": "peak",      "freq": 4000,  "gain": 0, "q": 1 },
     { "on": true, "type": "highshelf", "freq": 10000, "gain": 0, "q": 0.7, "slope": 12 }
-  ]
+  ],
+  "points": [{ "freq": 20, "gain": 0 }, { "freq": 20000, "gain": 0 }]
 }
 ```
 
-`type` ∈ `lowcut | lowshelf | peak | highshelf | highcut` (lowcut/lowshelf
+Il `type` dell'EQ è `bands | free`; quello di una banda ∈ `lowcut | lowshelf | peak | highshelf | highcut` (lowcut/lowshelf
 solo per la banda 1, highshelf/highcut solo per la 5). Un JSON malformato o
 incompleto viene completato con i default, con un log.
 
@@ -174,6 +188,9 @@ transpose  X [--|--] ±0.00 st  Y [--|--] ±0.00 st  Out [--|--] ±0.00 st
   - Alt+clic: banda on/off;
   - clic destro (o menu sulla riga dei valori): tipo della banda (solo 1 e 5)
     e slope.
+- **EQ free**: asse y da +12 a −∞ (−60). Clic: aggiunge un punto; trascinamento:
+  lo sposta, senza scavalcare i vicini; doppio clic: lo elimina. Niente riga dei
+  valori.
 - **Riga dei valori** sotto il canvas: tipo, freq, gain, Q di ogni banda,
   modificabili anche da tastiera.
 - Ogni modifica scrive il JSON nell'hidden `par` e lancia `input`/`change`,

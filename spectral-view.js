@@ -33,9 +33,12 @@ let spectralView = (function () {
 
 	// asse y dell'editor (dB della curva) e scala dello spettro di sfondo (dB
 	// rispetto a una sinusoide a piena scala, come i meter di view.js)
-	const EDIT_DB_MIN = -24, EDIT_DB_MAX = 18;
+	const AXIS_BANDS = { min: -24, max: 18, step: 6 };
+	// free: sotto EQ_FREE_DB_MIN (la riga -inf) un po' di margine per i nodi
+	const AXIS_FREE = { min: -66, max: 15, step: 12 };
 	const SPEC_DB_MIN = -84, SPEC_DB_MAX = 6;
 	const NODE_RADIUS = 7;		// px CSS
+	const POINT_RADIUS = 5;		// punti dell'EQ free
 	const HIT_RADIUS = 12;
 
 	let initialized = false;
@@ -49,7 +52,7 @@ let spectralView = (function () {
 	let lastSpectra = null;
 
 	// trascinamento di un nodo
-	let drag = null;			// { sec, band, pointerId }
+	let drag = null;			// { sec, band, pointerId } (band = indice del punto nell'EQ free)
 	let hover = null;			// { sec, band }
 	let selected = {};			// sec -> ultima banda toccata (bersaglio della rotella fuori dai nodi)
 
@@ -84,6 +87,10 @@ let spectralView = (function () {
 			state[sec] = { eq: eqParse(paramStore.get('eq' + sec)), curve: null, bandCurves: null, curveW: 0 };
 			initSection(sec);
 		}
+		$('.eq-controls .sp-eq-type button').on('click', function () {
+			setType($(this).attr('data-type'));
+		});
+		showType();
 		initMergeCopies();
 		initParams();
 		paramStore.subscribe(onParamStoreChange);
@@ -128,6 +135,7 @@ let spectralView = (function () {
 		canvas.addEventListener('contextmenu', evt => onContextMenu(sec, evt));
 
 		buildValues(sec);
+		$('<div class="sp-free-hint"></div>').text('click: add a point · drag: move · double click: delete').appendTo($s);
 		showHeader(sec);
 	}
 
@@ -143,6 +151,29 @@ let spectralView = (function () {
 		const el = $(`[par="eq${sec}"]`)[0];
 		el.value = JSON.stringify(eq);
 		el.dispatchEvent(new Event('input', { bubbles: true }));
+	}
+
+	// un solo tipo per i tre EQ; ogni JSON porta entrambi i set, quindi cambiare
+	// tipo non tocca ne' le bande ne' i punti
+	function setType(type) {
+		closeMenu();
+		for (const sec of SECTIONS) {
+			const eq = cloneEq(sec);
+			eq.type = type;
+			writeEq(sec, eq);
+		}
+	}
+
+	function isFree(sec) {
+		return state[sec].eq.type == 'free';
+	}
+
+	function showType() {
+		for (const sec of SECTIONS)
+			$sec(sec).toggleClass('free', isFree(sec));
+		$('.eq-controls .sp-eq-type button').each(function () {
+			$(this).toggleClass('on', $(this).attr('data-type') == state.X.eq.type);
+		});
 	}
 
 	function setParValue(name, value) {
@@ -162,6 +193,7 @@ let spectralView = (function () {
 				state[sec].eq = eqParse(value, msg => log(`eq${sec}: ${msg}`));
 				state[sec].curve = null;
 				syncValues(sec);
+				showType();
 			}
 			showHeader(sec);
 			if (visible)
@@ -242,8 +274,9 @@ let spectralView = (function () {
 	const logSpan = () => Math.log(fMax / fMin);
 	const freqToX = (f, w) => w * Math.log(f / fMin) / logSpan();
 	const xToFreq = (x, w) => fMin * Math.exp(x / w * logSpan());
-	const dbToY = (db, h) => h * (EDIT_DB_MAX - db) / (EDIT_DB_MAX - EDIT_DB_MIN);
-	const yToDb = (y, h) => EDIT_DB_MAX - y / h * (EDIT_DB_MAX - EDIT_DB_MIN);
+	const axisOf = sec => isFree(sec) ? AXIS_FREE : AXIS_BANDS;
+	const dbToY = (db, h, ax) => h * (ax.max - db) / (ax.max - ax.min);
+	const yToDb = (y, h, ax) => ax.max - y / h * (ax.max - ax.min);
 	const ampToDb = a => a > 0 ? 20 * Math.log10(a) : -120;
 
 	// curva totale e delle singole bande, una per pixel; rifatte solo quando
@@ -257,7 +290,7 @@ let spectralView = (function () {
 			freqs[p] = xToFreq(p + .5, w);
 		const sr = sampleRate();
 		st.curve = eqResponse(st.eq, freqs, sr);
-		st.bandCurves = st.eq.bands.map(b => {
+		st.bandCurves = isFree(sec) ? [] : st.eq.bands.map(b => {
 			if (!b.on)
 				return null;
 			const c = eqBandCoefs(b, sr);
@@ -272,11 +305,15 @@ let spectralView = (function () {
 	// posizione del nodo della banda in px di buffer: x = freq, y = gain (per i
 	// cut, che non hanno gain, la risposta della banda alla sua frequenza)
 	function nodePos(sec, i, w, h) {
+		if (isFree(sec)) {
+			const p = state[sec].eq.points[i];
+			return { x: freqToX(p.freq, w), y: dbToY(p.gain, h, AXIS_FREE) };
+		}
 		const b = state[sec].eq.bands[i];
 		let db = b.gain;
 		if (eqIsCut(b.type))
 			db = ampToDb(eqBandAmp(eqBandCoefs(b, sampleRate()), b.freq));
-		return { x: freqToX(b.freq, w), y: dbToY(db, h) };
+		return { x: freqToX(b.freq, w), y: dbToY(db, h, AXIS_BANDS) };
 	}
 
 	// --------------------------------------------------------- disegno
@@ -303,16 +340,17 @@ let spectralView = (function () {
 		const dpr = window.devicePixelRatio || 1;
 		const expanded = openSec == sec;
 		const st = state[sec];
+		const ax = axisOf(sec);
 		ctx.clearRect(0, 0, w, h);
 
 		if (expanded)
-			drawGrid(ctx, w, h, dpr);
+			drawGrid(ctx, w, h, dpr, ax);
 		else {
 			// riga compatta: solo lo 0 dB
 			ctx.strokeStyle = colors.grid;
 			ctx.lineWidth = 1;
 			ctx.beginPath();
-			const y0 = Math.round(dbToY(0, h)) + .5;
+			const y0 = Math.round(dbToY(0, h, ax)) + .5;
 			ctx.moveTo(0, y0);
 			ctx.lineTo(w, y0);
 			ctx.stroke();
@@ -349,7 +387,7 @@ let spectralView = (function () {
 				ctx.lineWidth = dpr;
 				ctx.beginPath();
 				for (let p = 0; p < w; p++) {
-					const y = dbToY(ampToDb(bc[p]), h);
+					const y = dbToY(ampToDb(bc[p]), h, ax);
 					if (p == 0) ctx.moveTo(p, y); else ctx.lineTo(p, y);
 				}
 				ctx.stroke();
@@ -362,7 +400,11 @@ let spectralView = (function () {
 		ctx.setLineDash(bypass ? [4 * dpr, 4 * dpr] : []);
 		ctx.beginPath();
 		for (let p = 0; p < w; p++) {
-			const y = dbToY(ampToDb(st.curve[p]), h);
+			let db = ampToDb(st.curve[p]);
+			// lo zero si disegna sulla riga -inf, non fuori dal canvas
+			if (isFree(sec))
+				db = Math.max(db, EQ_FREE_DB_MIN);
+			const y = dbToY(db, h, ax);
 			if (p == 0) ctx.moveTo(p, y); else ctx.lineTo(p, y);
 		}
 		ctx.stroke();
@@ -372,7 +414,7 @@ let spectralView = (function () {
 			drawNodes(ctx, sec, w, h, dpr);
 	}
 
-	function drawGrid(ctx, w, h, dpr) {
+	function drawGrid(ctx, w, h, dpr, ax) {
 		ctx.lineWidth = 1;
 		ctx.font = `${Math.round(10 * dpr)}px sans-serif`;
 		ctx.textBaseline = 'top';
@@ -392,22 +434,40 @@ let spectralView = (function () {
 			const hz = f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 0 : 1) + 'k' : Math.round(f);
 			ctx.fillText(`C${oct} ${hz}`, x + 2 * dpr, h - 12 * dpr);
 		}
-		// dB: una riga ogni 6, lo 0 marcato
+		// dB: una riga ogni ax.step, lo 0 marcato
 		ctx.textAlign = 'right';
-		for (let db = EDIT_DB_MIN + 6; db < EDIT_DB_MAX; db += 6) {
-			const y = Math.round(dbToY(db, h)) + .5;
+		for (let db = ax.min + 6; db < ax.max; db += ax.step) {
+			const y = Math.round(dbToY(db, h, ax)) + .5;
 			ctx.strokeStyle = db == 0 ? colors.muted : colors.grid;
 			ctx.beginPath();
 			ctx.moveTo(0, y);
 			ctx.lineTo(w, y);
 			ctx.stroke();
 			ctx.fillStyle = colors.muted;
-			ctx.fillText((db > 0 ? '+' : '') + db, w - 3 * dpr, y + 2 * dpr);
+			// -inf sta sopra la riga: sotto ci sono le etichette delle frequenze
+			if (ax == AXIS_FREE && db == EQ_FREE_DB_MIN)
+				ctx.fillText('−∞', w - 3 * dpr, y - 12 * dpr);
+			else
+				ctx.fillText((db > 0 ? '+' : '') + db, w - 3 * dpr, y + 2 * dpr);
 		}
 	}
 
 	function drawNodes(ctx, sec, w, h, dpr) {
 		const eq = state[sec].eq;
+		if (isFree(sec)) {
+			eq.points.forEach((p, i) => {
+				const { x, y } = nodePos(sec, i, w, h);
+				const active = (hover && hover.sec == sec && hover.band == i) || (drag && drag.sec == sec && drag.band == i);
+				ctx.beginPath();
+				ctx.arc(x, y, POINT_RADIUS * dpr, 0, 2 * Math.PI);
+				ctx.fillStyle = active ? colors.contour : colors.surface;
+				ctx.fill();
+				ctx.strokeStyle = colors.contour;
+				ctx.lineWidth = 1.5 * dpr;
+				ctx.stroke();
+			});
+			return;
+		}
 		ctx.font = `bold ${Math.round(10 * dpr)}px sans-serif`;
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'middle';
@@ -446,7 +506,8 @@ let spectralView = (function () {
 	function hitNode(sec, pt) {
 		const dpr = window.devicePixelRatio || 1;
 		let best = -1, bestD = HIT_RADIUS * dpr;
-		for (let i = 0; i < 5; i++) {
+		const n = isFree(sec) ? state[sec].eq.points.length : 5;
+		for (let i = 0; i < n; i++) {
 			const { x, y } = nodePos(sec, i, pt.c.width, pt.c.height);
 			const d = Math.hypot(x - pt.x, y - pt.y);
 			if (d <= bestD) {
@@ -468,7 +529,17 @@ let spectralView = (function () {
 		if (evt.button != 0)
 			return;
 		const pt = canvasPoint(evt);
-		const i = hitNode(sec, pt);
+		let i = hitNode(sec, pt);
+		if (isFree(sec)) {
+			evt.preventDefault();
+			// fuori dai punti: ne aggiunge uno, che si puo' subito trascinare
+			if (i < 0)
+				i = addPoint(sec, pt);
+			drag = { sec, band: i };
+			evt.currentTarget.setPointerCapture(evt.pointerId);
+			drawSection(sec);
+			return;
+		}
 		if (i < 0)
 			return;
 		selected[sec] = i;
@@ -484,16 +555,40 @@ let spectralView = (function () {
 		drawSection(sec);
 	}
 
+	const pointFreq = pt => roundFreq(Math.min(fMax, Math.max(fMin, xToFreq(pt.x, pt.c.width))));
+	const pointGain = pt => Math.round(Math.min(EQ_CURVE_MAX_DB, Math.max(EQ_FREE_DB_MIN, yToDb(pt.y, pt.c.height, AXIS_FREE))) * 10) / 10;
+
+	function addPoint(sec, pt) {
+		const eq = cloneEq(sec);
+		const freq = pointFreq(pt);
+		let i = eq.points.findIndex(p => p.freq > freq);
+		if (i < 0)
+			i = eq.points.length;
+		eq.points.splice(i, 0, { freq, gain: pointGain(pt) });
+		writeEq(sec, eq);
+		return i;
+	}
+
 	function onPointerMove(sec, evt) {
 		if (openSec != sec)
 			return;
 		const pt = canvasPoint(evt);
 		if (drag && drag.sec == sec) {
 			const eq = cloneEq(sec);
+			if (isFree(sec)) {
+				// un punto non scavalca i vicini: arrivato alla stessa frequenza
+				// si ferma li', e il segmento diventa verticale
+				const i = drag.band, ps = eq.points;
+				const lo = i > 0 ? ps[i - 1].freq : fMin;
+				const hi = i < ps.length - 1 ? ps[i + 1].freq : fMax;
+				ps[i] = { freq: Math.min(hi, Math.max(lo, pointFreq(pt))), gain: pointGain(pt) };
+				writeEq(sec, eq);
+				return;
+			}
 			const b = eq.bands[drag.band];
 			b.freq = roundFreq(Math.min(fMax, Math.max(fMin, xToFreq(pt.x, pt.c.width))));
 			if (!eqIsCut(b.type))
-				b.gain = Math.round(Math.min(EQ_BAND_GAIN_MAX, Math.max(-EQ_BAND_GAIN_MAX, yToDb(pt.y, pt.c.height))) * 10) / 10;
+				b.gain = Math.round(Math.min(EQ_BAND_GAIN_MAX, Math.max(-EQ_BAND_GAIN_MAX, yToDb(pt.y, pt.c.height, AXIS_BANDS))) * 10) / 10;
 			writeEq(sec, eq);
 			return;
 		}
@@ -521,13 +616,20 @@ let spectralView = (function () {
 		if (i < 0)
 			return;
 		const eq = cloneEq(sec);
+		if (isFree(sec)) {
+			// tolto l'ultimo punto, eqParse rimette i due di default (piatto)
+			eq.points.splice(i, 1);
+			hover = null;
+			writeEq(sec, eq);
+			return;
+		}
 		eq.bands[i] = eqDefaultBand(i);
 		writeEq(sec, eq);
 	}
 
 	// rotella: Q del nodo sotto il puntatore, o dell'ultima banda toccata
 	function onWheel(sec, evt) {
-		if (openSec != sec)
+		if (openSec != sec || isFree(sec))
 			return;
 		let i = hitNode(sec, canvasPoint(evt));
 		if (i < 0)
@@ -550,7 +652,7 @@ let spectralView = (function () {
 
 	// clic destro su un nodo: menu con tipo (bande 1 e 5), slope, on/off, reset
 	function onContextMenu(sec, evt) {
-		if (openSec != sec)
+		if (openSec != sec || isFree(sec))
 			return;
 		const i = hitNode(sec, canvasPoint(evt));
 		if (i < 0)
