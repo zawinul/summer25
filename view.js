@@ -761,6 +761,7 @@ view = (function () {
 	function closeModals() {
 		$('.modal-overlay .detachable').detach();
 		$('.modal-overlay').remove();
+		model.stopListen();
 	}
 
 	function initKeys() {

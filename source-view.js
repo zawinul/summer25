@@ -45,6 +45,7 @@ sourceView = (function () {
 	let current = null;				// canale della modale aperta
 	let viewport = null;			// { from, to } in campioni: la parte disegnata
 	let peaks = null;				// { data, from, to, width, min, max }: cache del disegno
+	let cursorFrame = 0;			// requestAnimationFrame del cursore di listen
 	let dragging = null;			// 'left' | 'right' durante il drag di un locatore
 
 	function init() {
@@ -77,6 +78,7 @@ sourceView = (function () {
 
 	function _closed() {
 		$(document).off('keydown.source-view');
+		cancelAnimationFrame(cursorFrame);
 		$modal = null;
 		peaks = null;
 	}
@@ -89,6 +91,7 @@ sourceView = (function () {
 
 			<div class="sm-wave draggable">
 				<canvas></canvas>
+				<div class="sm-cursor"></div>
 				<div class="sm-no-wave"></div>
 			</div>
 
@@ -98,6 +101,7 @@ sourceView = (function () {
 					<label>right <input type="number" class="sm-right" step=".01"> s</label>
 					<span class="sm-hint">length <span class="sm-length"></span> s</span>
 					<span class="sm-space"></span>
+					<button class="sm-listen" title="play this source alone, in loop at its own speed, bypassing the vocoder and the effects">listen</button>
 					<button class="sm-reset" title="use the whole sample">reset</button>
 					<button class="sm-freeze" title="cut the sample and add the silence for real: cannot be undone">freeze</button>
 				</div>
@@ -222,6 +226,7 @@ sourceView = (function () {
 		$('.sm-right', m).on('change', function () {
 			_moveLocator('right', $(this).val() * audioContext.sampleRate);
 		});
+		$('.sm-listen', m).on('click', () => model.isListening() ? model.stopListen() : model.startListen(index));
 		$('.sm-reset', m).on('click', () => model.setWaveRange(index, 0, model.getWave(index).data.length));
 		$('.sm-freeze', m).on('click', () => _run(m, () => model.freezeWave(index)));
 		$('.sm-add', m).on('click', function () {
@@ -284,11 +289,25 @@ sourceView = (function () {
 		$('.sm-swap', m).prop('disabled', !has('x') || !has('y'));
 		$('.sm-rec', m).prop('disabled', !model.canRecordToWave());
 		$('.sm-edit', m).prop('disabled', !wave);
+		$('.sm-listen', m).toggleClass('on', model.isListening());
 		$('.sm-no-wave', m).text(wave ? '' : model.getInputSource(current) ? 'audio input: no waveform' : 'no sample');
 
 		if (index == current && wave)
 			viewport = _fitView(wave);
 		_showLocators(wave);
+		cancelAnimationFrame(cursorFrame);
+		_moveCursor();
+	}
+
+	// cursore di listen: scorre finche' l'ascolto e' acceso
+	function _moveCursor() {
+		const pos = model.getListenPosition();
+		const cursor = $('.sm-cursor', $modal).toggle(pos !== null);
+		if (pos === null)
+			return;
+		const x = (pos - viewport.from) / (viewport.to - viewport.from) * $('canvas', $modal)[0].clientWidth;
+		cursor.css('transform', `translateX(${x}px)`);
+		cursorFrame = requestAnimationFrame(_moveCursor);
 	}
 
 	function _showLocators(wave) {
@@ -329,6 +348,7 @@ sourceView = (function () {
 	function _initLocatorDrag(canvas) {
 		const c = canvas[0];
 		const toX = pos => (pos - viewport.from) / (viewport.to - viewport.from) * c.clientWidth;
+		const toPos = x => viewport.from + x / c.clientWidth * (viewport.to - viewport.from);
 		// locatore sotto il mouse; se sono sovrapposti decide il lato
 		const pick = (wave, x) => {
 			const dl = Math.abs(x - toX(wave.left)), dr = Math.abs(x - toX(wave.right));
@@ -341,6 +361,8 @@ sourceView = (function () {
 			dragging = wave && pick(wave, evt.offsetX);
 			if (dragging)
 				c.setPointerCapture(evt.pointerId);
+			else if (wave)
+				model.seekListen(toPos(evt.offsetX));	// solo con listen acceso
 		});
 		canvas.on('pointermove', evt => {
 			const wave = model.getWave(current);
@@ -351,7 +373,7 @@ sourceView = (function () {
 			if (!wave)
 				return;
 			const x = Math.min(Math.max(evt.offsetX, 0), c.clientWidth);
-			let pos = viewport.from + x / c.clientWidth * (viewport.to - viewport.from);
+			let pos = toPos(x);
 			for (let edge of [0, wave.data.length])
 				if (Math.abs(x - toX(edge)) <= SNAP)
 					pos = edge;

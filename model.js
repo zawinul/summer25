@@ -275,12 +275,15 @@ model = (function () {
 	function setAmp(dB) {
 		let amp = dbToAmplitude(dB);
 		masterGainNode.gain.setTargetAtTime(amp, audioContext.currentTime, 0.01);
+		listenAmp = Math.min(amp, 1);
+		if (listening)
+			listening.gain.gain.setTargetAtTime(listenAmp, audioContext.currentTime, 0.01);
 	}
 
 	// picco di campione (lineare, 1 = 0 dBFS) degli ultimi ~40 ms per canale,
 	// [L, R]; zero se l'audio e' in pausa (l'analyser terrebbe l'ultimo blocco)
 	function getOutputPeaks() {
-		if (isSuspended || outAnalysers.length == 0)
+		if ((isSuspended && !listening) || outAnalysers.length == 0)
 			return [0, 0];
 		return outAnalysers.map(a => {
 			a.getFloatTimeDomainData(outBuffer);
@@ -294,6 +297,7 @@ model = (function () {
 	}
 
 	function togglePause() {
+		stopListen();
 		if (isSuspended) {
 			audioContext.resume();
 			isSuspended = false;
@@ -558,7 +562,93 @@ model = (function () {
 		const range = waveRange[index];
 		mousepad.setWave(index, range && waveSection(data, range.left, range.right));
 		mousepad.updateMotionUI();
+		if (listening && listening.index == index) {
+			if (getWave(index))
+				playListen();
+			else
+				stopListen();
+		}
 		sourceView.refresh(index);
+	}
+
+	// Ascolto diretto di una sorgente (bottone listen della modale): la sezione
+	// fra i locatori in loop alla sua velocita', senza vocoder ne' effetti. Va
+	// dritta all'uscita e ai VU: la registrazione non la riceve. Funziona anche
+	// in pausa. { index, gain, source, buffer, left, len, startTime }, null se spento
+	let listening = null;
+	// il volume dell'app, ma mai sopra 0 dB: i preset lo alzano per compensare il
+	// livello del vocoder, e il campione cosi' com'e' andrebbe in distorsione
+	let listenAmp = 1;
+
+	function startListen(index) {
+		stopListen();
+		const gain = audioContext.createGain();
+		// stereo anche con un buffer mono, per i VU
+		gain.channelCount = 2;
+		gain.channelCountMode = 'explicit';
+		gain.gain.value = listenAmp;
+		gain.connect(audioContext.destination);
+		gain.connect(outSplitter);
+		reverb.outputNode.disconnect(masterGainNode);
+		// niente frame nuovi: il motion resta fermo dov'e'
+		sendOscFlags({ framesEnabled: false });
+		listening = { index, gain, source: null };
+		playListen();
+		audioContext.resume();
+		sourceView.refresh();
+	}
+
+	// (ri)parte dall'inizio della sezione
+	function playListen() {
+		const { data, left, right } = getWave(listening.index);
+		const section = waveSection(data, left, right);
+		const buffer = audioContext.createBuffer(1, section.length, audioContext.sampleRate);
+		buffer.copyToChannel(section, 0);
+		Object.assign(listening, { buffer, left, len: right - left });
+		seekListen(left);
+	}
+
+	// sposta l'ascolto nel punto pos del campione; fuori dalla sezione non fa niente
+	function seekListen(pos) {
+		if (!listening)
+			return;
+		const { buffer, left, len } = listening;
+		if (pos < left || pos >= left + len)
+			return;
+		if (listening.source)
+			listening.source.disconnect();
+		const source = listening.source = audioContext.createBufferSource();
+		source.buffer = buffer;
+		source.loop = true;
+		source.connect(listening.gain);
+		const offset = (pos - left) / audioContext.sampleRate;
+		source.start(0, offset);
+		// quando sarebbe partito dall'inizio della sezione
+		listening.startTime = audioContext.currentTime - offset;
+	}
+
+	// punto del campione che si sta sentendo, null se listen e' spento. La
+	// sezione e' quella che suona: durante il drag di un locatore e' ancora la
+	// vecchia
+	function getListenPosition() {
+		if (!listening)
+			return null;
+		const { left, len, startTime } = listening;
+		const t = audioContext.currentTime - startTime - (audioContext.outputLatency || 0);
+		return left + Math.max(t, 0) * audioContext.sampleRate % len;
+	}
+
+	function stopListen() {
+		if (!listening)
+			return;
+		listening.source.stop();
+		listening.gain.disconnect();
+		listening = null;
+		reverb.outputNode.connect(masterGainNode);
+		sendOscFlags({ framesEnabled: debugFrames });
+		if (isSuspended)
+			audioContext.suspend();
+		sourceView.refresh();
 	}
 
 	// { data, name, left, right, minSection } del campione, null se non c'e'
@@ -665,7 +755,13 @@ model = (function () {
 	// diagnostica glitch: le due checkbox del pannello debug (v. view.js) -
 	// framesEnabled/audioEnabled finiscono sull'istanza del worklet via 'set'
 	// (v. onMessage() in vocoder-osc.worklet.js)
+	let debugFrames = true;		// framesEnabled voluto dal pannello, v. stopListen()
 	function setOscDebugFlags(value) {
+		debugFrames = value.framesEnabled;
+		sendOscFlags(value);
+	}
+
+	function sendOscFlags(value) {
 		if (vocoderOscillatorNode)
 			vocoderOscillatorNode.port.postMessage({ type: 'set', value });
 	}
@@ -905,6 +1001,11 @@ model = (function () {
 		freezeWave,
 		copySource,
 		swapSources,
+		startListen,
+		stopListen,
+		isListening: () => !!listening,
+		getListenPosition,
+		seekListen,
 		canRecordToWave,
 		recordToWave,
 		loadPresetByName,

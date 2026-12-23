@@ -22,6 +22,7 @@ Resta aperta dopo ogni azione, drop compreso, e si aggiorna. Ogni azione ha effe
 
 - **Forma d'onda** con i locatori L e R trascinabili. Il suono segue il drag; pad e scala della vista si aggiornano al rilascio. Vicino all'inizio o alla fine del campione il locatore si aggancia al bordo.
 - **Campi numerici** Left e Right in secondi. Niente zoom, per ora.
+- **listen** (toggle): suona la sezione fra Left e Right in loop alla velocità originale, senza vocoder né effetti. Un cursore arancione sulla forma d'onda segue il punto che si sente; un click dentro la sezione sposta lì l'ascolto (vicino a un locatore, invece, si afferra il locatore). Funziona anche in pausa e poi la ripristina; intanto la posizione sul pad resta ferma. Segue il volume, ma mai sopra 0 dB. Non entra nella registrazione. Riparte dall'inizio quando cambiano sorgente o locatori (al rilascio del drag). Si spegne chiudendo la modale, con play/pausa o passando ad audio in.
 - **reset**: Left e Right ai default.
 - **freeze**: applica fisicamente tagli e silenzi al campione in memoria, poi azzera i locatori. Attivo solo se sono stati modificati. Senza undo.
 - **add silence**: secondi + testa / coda / entrambe. Si somma al silenzio già presente. Disabilitato sui lati tagliati.

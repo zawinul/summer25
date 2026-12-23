@@ -787,6 +787,17 @@ button.padmode {
 		}
 	}
 
+	.sm-cursor {
+		display: none;
+		position: absolute;
+		top: 0;
+		left: -1px;
+		width: 2px;
+		height: 100%;
+		background-color: var(--contour);
+		pointer-events: none;
+	}
+
 	.sm-no-wave {
 		position: absolute;
 		top: 50%;
@@ -816,6 +827,11 @@ button.padmode {
 
 	.sm-space {
 		flex: 1;
+	}
+
+	.sm-listen.on {
+		background-color: var(--accent);
+		color: var(--on-accent);
 	}
 
 	.sm-sources {

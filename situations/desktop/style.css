@@ -581,6 +581,16 @@ button.padmode.padmode.on {
   height: 100%;
   touch-action: none;
 }
+.source-modal .sm-cursor {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: -1px;
+  width: 2px;
+  height: 100%;
+  background-color: var(--contour);
+  pointer-events: none;
+}
 .source-modal .sm-no-wave {
   position: absolute;
   top: 50%;
@@ -606,6 +616,10 @@ button.padmode.padmode.on {
 }
 .source-modal .sm-space {
   flex: 1;
+}
+.source-modal .sm-listen.on {
+  background-color: var(--accent);
+  color: var(--on-accent);
 }
 .source-modal .sm-sources {
   border-top: 1px solid var(--border-panel);
