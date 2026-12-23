@@ -55,26 +55,19 @@
 
 
 			<!-- sorgenti X e Y: campione o ingresso audio, si scelgono nella modale
-			     di source-view.js; il pannello accetta anche il drop di un file -->
-			<div class="file-input source-panel wx draggable no-fullscreen"
-				title="X source: a sample or the audio input&#13;you can also drag&drop an audio file here">
+			     di source-view.js; ogni riga accetta anche il drop di un file -->
+			<div class="file-input source-panel no-fullscreen">
 				<div class="row">
-					<label>X source</label>
-					<button class="source-choose" data-index="x" title="choose the X source (Shift+X)">change…</button>
+					<label>Source</label>
 				</div>
-				<div class="row">
+				<div class="row wx draggable"
+					title="X source: a sample or the audio input&#13;you can also drag&drop an audio file here">
+					<button class="source-choose" data-index="x" title="choose and edit the X source (Shift+X)">X</button>
 					<div class="name xwavename"></div>
 				</div>
-			</div>
-
-
-			<div class="file-input source-panel wy draggable no-fullscreen"
-				title="Y source: a sample or the audio input&#13;you can also drag&drop an audio file here">
-				<div class="row">
-					<label>Y source</label>
-					<button class="source-choose" data-index="y" title="choose the Y source (Shift+Y)">change…</button>
-				</div>
-				<div class="row">
+				<div class="row wy draggable"
+					title="Y source: a sample or the audio input&#13;you can also drag&drop an audio file here">
+					<button class="source-choose" data-index="y" title="choose and edit the Y source (Shift+Y)">Y</button>
 					<div class="name ywavename"></div>
 				</div>
 			</div>

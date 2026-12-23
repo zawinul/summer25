@@ -40,6 +40,26 @@ function lfowaveY(shape, rad, lfoDeltaPh) {
 	return lfowave(shape, rad + lfoDeltaPh + shapeYDeltaPh);
 }
 
+// Locatori di un campione (v. studio/wave/spec.md): left e right in campioni,
+// left < 0 e right > data.length sono silenzio in testa e in coda.
+// Ritorna la sezione come array: data stesso se la sezione e' tutto il campione
+function waveSection(data, left, right) {
+	if (left == 0 && right == data.length)
+		return data;
+	const out = new Float32Array(right - left);
+	out.set(data.subarray(Math.max(left, 0), Math.min(right, data.length)), Math.max(-left, 0));
+	return out;
+}
+
+// left e right interi, distanti almeno minLen e con almeno minLen campioni veri
+// in mezzo: una sezione lunga 0 bloccherebbe il worker in modlen()
+function clampWaveRange(len, left, right, minLen) {
+	const min = Math.min(minLen, len);
+	left = Math.min(Math.round(left), len - min);
+	right = Math.max(Math.round(right), left + min, min);
+	return { left, right };
+}
+
 function normalize(x) {
 	x = x % twoPi; // porta il valore in [-2π, 2π)
 	if (x <= -Math.PI) {
@@ -227,8 +247,11 @@ function initCommon(fftSize, overlap, sampleRate) {
 		const outPhaseDeviation = new Float32Array(nbins);
 		const result = { magnitudes: outMagnitudes, phaseDeviation: outPhaseDeviation };
 
-		return function simplifiedAnalysisAtPoint(signal, point) {
-			const len = signal.length;
+		// left, len: sezione di signal da analizzare come se fosse un segnale a
+		// se' (point e' relativo a left, il giro e' su len); fuori da signal e'
+		// silenzio. Default: tutto il segnale
+		return function simplifiedAnalysisAtPoint(signal, point, left = 0, len = signal.length) {
+			const signalLen = signal.length;
 
 			starts[0] = modlen(Math.round(point + len - windowSize / 2 - hopSize / 2), len);
 			starts[1] = modlen(starts[0] + hopSize, len);
@@ -237,8 +260,10 @@ function initCommon(fftSize, overlap, sampleRate) {
 			for (let s = 0; s < 2; s++) {
 				const start = starts[s];
 				const slice = slices[s];
-				for (let i = 0; i <= windowSize; i++)
-					slice[i] = signal[modlen(start + i + len, len)] * window[i];
+				for (let i = 0; i <= windowSize; i++) {
+					const p = left + modlen(start + i + len, len);
+					slice[i] = p >= 0 && p < signalLen ? signal[p] * window[i] : 0;
+				}
 				const complexSpectrum = complexSpectrums[s];
 				fft.realTransform(complexSpectrum, slice);
 				fft.completeSpectrum(complexSpectrum);

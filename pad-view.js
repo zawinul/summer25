@@ -757,10 +757,10 @@ mousepad = (function () {
 		let sr = audioContext ? audioContext.sampleRate : 48000;
 		let sx = linSpeed('x');
 		let sy = linSpeed('y');
-		if (waveX && !$parval('speedxloop'))
-			sx = sx * sr / waveX.length;
-		if (waveY && !$parval('speedyloop'))
-			sy = sy * sr / waveY.length;
+		if (waves.x.len && !$parval('speedxloop'))
+			sx = sx * sr / waves.x.len;
+		if (waves.y.len && !$parval('speedyloop'))
+			sy = sy * sr / waves.y.len;
 		if (sx != 0 || sy != 0) {
 			let angle = Math.atan2(sy, sx);
 			let x = bb.cx + Math.cos(angle) * GW * dsize / 2;

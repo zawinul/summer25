@@ -739,18 +739,26 @@ button.padmode {
 	width: 450px;
 }
 
-// pannelli "X source" / "Y source" (v. source-view.js)
-.source-panel .name {
-	flex: 1;
-	text-align: left;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
+// pannello "Source": una riga per canale (v. source-view.js)
+.source-panel {
+	.source-choose {
+		width: 32px;
+		font-weight: bold;
+	}
+
+	.name {
+		flex: 1;
+		min-width: 0;
+		text-align: left;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
 }
 
-// modale di scelta della sorgente (v. source-view.js)
+// modale delle sorgenti (v. source-view.js)
 .source-modal {
-	width: 560px;
+	width: 760px;
 	max-width: 90vw;
 	text-align: left;
 	font-size: 13px;
@@ -760,92 +768,82 @@ button.padmode {
 		font-size: 12px;
 	}
 
-	.sm-current {
-		margin-bottom: 10px;
-	}
-
-	.sm-kinds {
-		display: flex;
-		gap: 8px;
-		margin-bottom: 12px;
-	}
-
-	.sm-kind {
-		flex: 1;
-		display: block;
-		border: 1px solid #ccc;
-		border-radius: var(--radius-4);
-		padding: 6px 8px;
-		cursor: pointer;
-
-		&:has(input:checked) {
-			border-color: var(--accent);
-			background-color: var(--tint-selected);
-		}
-
-		.sm-hint {
-			display: block;
-			margin-top: 2px;
-		}
-	}
-
-	.sm-grid {
-		display: grid;
-		grid-template-columns: 100px 1fr;
-		gap: 8px 10px;
-		align-items: center;
+	.sm-current-name {
+		font-weight: bold;
 		margin-bottom: 8px;
+	}
 
-		>label {
-			color: #444;
+	.sm-wave {
+		position: relative;
+		height: 160px;
+		border: 1px solid var(--border-panel);
+		background-color: var(--surface-panel);
+
+		canvas {
+			display: block;
+			width: 100%;
+			height: 100%;
+			touch-action: none;
 		}
 	}
 
-	.sm-library {
+	.sm-no-wave {
+		position: absolute;
+		top: 50%;
 		width: 100%;
-	}
-
-	.sm-url-row {
-		display: flex;
-		gap: 6px;
-
-		.sm-url {
-			flex: 1;
-			min-width: 0;
-		}
-	}
-
-	.sm-drop {
-		border: 2px dashed var(--border-panel);
-		border-radius: var(--radius-4);
-		padding: 14px;
 		text-align: center;
 		color: var(--ink-muted);
+		pointer-events: none;
 	}
 
-	.sm-options {
-		display: flex;
-		gap: 14px;
+	.sm-edit {
+		border: none;
+		margin: 0;
+		padding: 0;
 
-		&.sm-modes {
-			flex-direction: column;
-			gap: 6px;
-
-			.sm-hint {
-				display: block;
-				margin-left: 22px;
-			}
+		&:disabled {
+			opacity: .5;
 		}
 	}
 
+	.sm-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+		margin-top: 10px;
+	}
+
+	.sm-space {
+		flex: 1;
+	}
+
+	.sm-sources {
+		border-top: 1px solid var(--border-panel);
+		padding-top: 10px;
+	}
+
+	.sm-load {
+		width: 150px;
+	}
+
+	.sm-left,
+	.sm-right {
+		width: 90px;
+	}
+
+	.sm-silence,
 	.sm-seconds {
 		width: 60px;
 	}
 
-	.sm-apply-row {
-		display: flex;
-		align-items: center;
-		gap: 10px;
+	.sm-page {
+		display: none;
+	}
+
+	.sm-url {
+		flex: 1;
+		min-width: 0;
 	}
 
 	.sm-error {

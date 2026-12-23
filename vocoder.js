@@ -596,13 +596,13 @@ function mixcep(ax, ay) {
 	return out;
 }
 
-function setwave(index, buffer) {
+// left, right: locatori in campioni, v. waveSection in common.js
+function setwave(index, buffer, left, right) {
 	let data = new Float32Array(buffer);
-	let len = data.length;
 	inputWaves[index] = null;
 	// campione vuoto (sorgente audio in non disponibile, preset salvati cosi'):
-	// nessuna sorgente. Con len 0 getAnalizedFrame calcolerebbe ph % 0 = NaN
-	if (!len) {
+	// nessuna sorgente. Con len 0 getAnalizedFrame calcolerebbe x % 0 = NaN
+	if (!data.length) {
 		if (index == 'y')
 			waveY = emptyWave;
 		else
@@ -610,24 +610,29 @@ function setwave(index, buffer) {
 		log('set wave ' + index + ': vuota');
 		return;
 	}
-	let left = 0;
-	let right = len;
-	let ph = 0;
 
 	const analyzeAtPoint = createSimplifiedAnalysisAtPoint();
 
 	function getAnalizedFrame(normPh) {
-		let ph = Math.round(left + normPh * (right - left));
-		ph = ph % len;
-		//log('gaf', ph );
-		return analyzeAtPoint(data, ph);
+		return analyzeAtPoint(data, Math.round(normPh * w.len) % w.len, w.left, w.len);
 	}
-	let w = { data, len, left, right, getAnalizedFrame, ph };
+	// len e' la lunghezza della sezione, non del campione: la usa anche la
+	// velocita' lineare in incrementPosition
+	const w = { data, left, len: right - left, getAnalizedFrame };
 	if (index == 'y')
 		waveY = w;
 	else
 		waveX = w;
 	log('set wave ' + index);
+}
+
+// locatori spostati: il campione resta quello gia' caricato
+function setWaveRange(index, left, right) {
+	const w = index == 'y' ? waveY : waveX;
+	if (w == emptyWave || inputWaves[index])
+		return;
+	w.left = left;
+	w.len = right - left;
 }
 
 // ------------------------------------------------------------ ingresso audio
@@ -838,7 +843,11 @@ self.onmessage = async function (event) {
 
 	if (type == 'set-wave') {
 		log('worker setwave ' + d.index);
-		setwave(d.index, d.buffer);
+		setwave(d.index, d.buffer, d.left, d.right);
+		return;
+	}
+	if (type == 'set-wave-range') {
+		setWaveRange(d.index, d.left, d.right);
 		return;
 	}
 

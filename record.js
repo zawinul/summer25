@@ -1,7 +1,7 @@
 // record.js - registrazione dell'uscita stereo degli effetti, con
 // visualizzazione grafica dell'onda su canvas.
-// Si registra un solo segnale (lo stereo che va al destination): la vecchia
-// registrazione mono "dry" e l'invio a X/Y sono stati rimossi.
+// Si registra un solo segnale (lo stereo che va al destination). getMono() lo
+// da' in mono a chi lo usa come sorgente X o Y (v. model.recordToWave).
 
 // Costanti di configurazione
 const drawPow = .5; // potenza usata per la visualizzazione
@@ -244,6 +244,17 @@ async function initRecorder(audioContext, canvas) {
 	}
 
 	/**
+	 * Audio registrato, in mono (media dei due canali)
+	 * @returns {Float32Array}
+	 */
+	function getMono() {
+		const out = new Float32Array(recCursor);
+		for (let i = 0; i < recCursor; i++)
+			out[i] = (read(recLeft, i) + read(recRight, i)) * .5;
+		return out;
+	}
+
+	/**
 	 * Crea il file WAV stereo con l'audio registrato
 	 * @returns {Blob} - blob audio in formato WAV
 	 */
@@ -334,6 +345,8 @@ async function initRecorder(audioContext, canvas) {
 		isRecording: () => recording,
 		resize,
 		setRecording,
+		getLength: () => recCursor,
+		getMono,
 		createWavFile,
 		downloadBlob,
 		clear,

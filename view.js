@@ -149,11 +149,11 @@ view = (function () {
 				closeModals();
 			}
 		});
-		// sorgenti X e Y: pannelli e modale in source-view.js; il drop di un
-		// file sul pannello o sulla barra del pad carica un campione e basta
+		// sorgenti X e Y: pannello e modale in source-view.js; il drop di un
+		// file sulla riga del pannello o sulla barra del pad carica un campione e basta
 		sourceView.init();
-		initWaveDrop($('#top-drop-bar,.file-input.wx'), 'x');
-		initWaveDrop($('#left-drop-bar,.file-input.wy'), 'y');
+		initWaveDrop($('#top-drop-bar,.source-panel .wx'), 'x');
+		initWaveDrop($('#left-drop-bar,.source-panel .wy'), 'y');
 
 		let p = loadPresetDiv.add('#preset-area');
 		initDragAndDrop(p, onDropFile, onDropFileContent, 'preset');
@@ -302,7 +302,9 @@ view = (function () {
 	}
 
 	async function onDropFileContent(file, bytes, params) {
-		closeModals();
+		// un campione lasciato sulla modale delle sorgenti la tiene aperta
+		if (params == 'preset')
+			closeModals();
 		spinnerOn();
 		try {
 			if (params == 'wavex') {

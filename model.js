@@ -480,9 +480,10 @@ model = (function () {
 			waveX = null;
 			waveXname = name;
 		}
-		mousepad.setWave(index, null);
+		waveRange[index] = null;
 		view.showWaveName(index, name);
 		vocoderWorker.postMessage(Object.assign({ type: 'set-audio-in', index }, cfg));
+		showWave(index);
 	}
 
 	// ingresso audio chiesto da un preset: il browser puo' chiedere il permesso
@@ -497,41 +498,125 @@ model = (function () {
 				waveY = null;
 			else
 				waveX = null;
-			mousepad.setWave(index, null);
+			waveRange[index] = null;
 			view.showWaveName(index, audioIn.label(cfg) + ' (not available)');
 			vocoderWorker.postMessage({ type: 'set-wave', index, buffer: new ArrayBuffer(0) });
+			showWave(index);
 		}
 	}
 
 	async function setWave(index, arrayBuffer, name) {
 		// prima la decodifica: se il file non e' audio la sorgente resta com'era
 		let audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
-		releaseInput(index);
-		if (index == 'y')
-			waveYname = name;
-		else
-			waveXname = name;
-		if (audioBuffer.numberOfChannels > 1) {
-			console.warn("L'audio non è mono. Si utilizza solo il primo canale.");
+		installWave(index, toMono(audioBuffer), name);
+	}
+
+	// media di tutti i canali
+	function toMono(audioBuffer) {
+		const n = audioBuffer.numberOfChannels;
+		const mono = audioBuffer.getChannelData(0).slice();
+		for (let ch = 1; ch < n; ch++) {
+			const data = audioBuffer.getChannelData(ch);
+			for (let i = 0; i < mono.length; i++)
+				mono[i] += data[i];
 		}
-		const monoChannelData = audioBuffer.getChannelData(0);
+		if (n > 1)
+			for (let i = 0; i < mono.length; i++)
+				mono[i] /= n;
+		return mono;
+	}
+
+	// locatori dei due campioni, { left, right } in campioni; null se la
+	// sorgente e' un ingresso audio (v. studio/wave/spec.md)
+	let waveRange = { x: null, y: null };
+	const MIN_SECTION_SECONDS = .05;
+	const minSection = () => Math.round(MIN_SECTION_SECONDS * audioContext.sampleRate);
+
+	// data (Float32Array mono) diventa il campione di index. range: i locatori,
+	// default tutto il campione. data non si modifica mai sul posto: dopo una
+	// copia X e Y possono condividere lo stesso array
+	function installWave(index, data, name, range) {
+		releaseInput(index);
 		if (index == 'y') {
-			waveY = monoChannelData.slice()
-			mousepad.setWave(index, waveY);
+			waveY = data;
+			waveYname = name;
 		}
 		else {
-			waveX = monoChannelData.slice();
-			mousepad.setWave(index, waveX);
+			waveX = data;
+			waveXname = name;
 		}
+		range = range || { left: 0, right: data.length };
+		waveRange[index] = clampWaveRange(data.length, range.left, range.right, minSection());
 		view.showWaveName(index, name);
+		vocoderWorker.postMessage(Object.assign({ type: 'set-wave', index, buffer: data.buffer }, waveRange[index]));
+		showWave(index);
+	}
 
-		let payload = {
-			type: 'set-wave',
-			index: index,
-			buffer: monoChannelData.buffer
-		};
-		vocoderWorker.postMessage(payload, [payload.buffer]);
+	// pad, freccia del moto lineare e modale: vedono la sezione, non il campione
+	function showWave(index) {
+		const data = index == 'y' ? waveY : waveX;
+		const range = waveRange[index];
+		mousepad.setWave(index, range && waveSection(data, range.left, range.right));
+		mousepad.updateMotionUI();
+		sourceView.refresh(index);
+	}
 
+	// { data, name, left, right, minSection } del campione, null se non c'e'
+	function getWave(index) {
+		const data = index == 'y' ? waveY : waveX;
+		if (!waveRange[index] || !data.length)
+			return null;
+		return Object.assign({ data, name: view.getWaveName(index), minSection: minSection() }, waveRange[index]);
+	}
+
+	// dragging: solo il suono, senza rifare i disegni del pad (su un campione
+	// lungo costano troppo per seguire il mouse)
+	function setWaveRange(index, left, right, dragging) {
+		const wave = getWave(index);
+		if (!wave)
+			return;
+		waveRange[index] = clampWaveRange(wave.data.length, left, right, wave.minSection);
+		vocoderWorker.postMessage(Object.assign({ type: 'set-wave-range', index }, waveRange[index]));
+		if (!dragging)
+			showWave(index);
+	}
+
+	// taglia e aggiunge i silenzi davvero, e riporta i locatori ai bordi
+	function freezeWave(index) {
+		const { data, name, left, right } = getWave(index);
+		installWave(index, waveSection(data, left, right), name);
+	}
+
+	// sorgente di un canale da portare sull'altro: di un ingresso audio solo la
+	// configurazione, il suo buffer riparte vuoto
+	async function applySource(index, input, wave) {
+		if (input)
+			await setAudioInput(index, input);
+		else
+			installWave(index, wave.data, wave.name, wave);
+	}
+
+	function copySource(from, to) {
+		return applySource(to, inputSource[from], getWave(from));
+	}
+
+	async function swapSources() {
+		const input = Object.assign({}, inputSource);
+		const wave = { x: getWave('x'), y: getWave('y') };
+		// per primo il canale che riceve un ingresso: se il campione arrivasse
+		// prima, l'ingresso si chiuderebbe per riaprirsi subito dopo
+		for (let index of input.x ? ['y', 'x'] : ['x', 'y']) {
+			const from = index == 'x' ? 'y' : 'x';
+			await applySource(index, input[from], wave[from]);
+		}
+	}
+
+	function canRecordToWave() {
+		return !!recorder && !recorder.isRecording() && recorder.getLength() > 0;
+	}
+
+	function recordToWave(index) {
+		installWave(index, recorder.getMono(), 'recording');
 	}
 
 	async function loadPresetByName(name) {
@@ -657,15 +742,7 @@ model = (function () {
 				restoreInput(index, input);
 				continue;
 			}
-			releaseInput(index);
-			let name = obj[index + 'name'];
-			mousepad.setWave(index, wave[index], name);
-			view.showWaveName(index, name);
-			vocoderWorker.postMessage({
-				type: 'set-wave',
-				index,
-				buffer: wave[index].buffer
-			});
+			installWave(index, wave[index], obj[index + 'name'], obj[index + 'range']);
 		}
 
 		let par = migrateLinSpeed(obj.par);
@@ -775,6 +852,12 @@ model = (function () {
 		for (let index of ['x', 'y'])
 			if (inputSource[index])
 				d[index + 'input'] = Object.assign({}, inputSource[index]);
+		// locatori, solo se spostati
+		for (let index of ['x', 'y']) {
+			const wave = getWave(index);
+			if (wave && (wave.left != 0 || wave.right != wave.data.length))
+				d[index + 'range'] = { left: wave.left, right: wave.right };
+		}
 
 		let txt = fileMagic + '\n' + jsyaml.dump(d) + jsonTerminator;
 		return concatenateBytes(txt, wx, wy);
@@ -801,6 +884,7 @@ model = (function () {
 		let on = !recorder.isRecording();
 		recorder.setRecording(on);
 		view.setRecordingIndicator(on);
+		sourceView.refresh(); // rec -> X / Y
 	}
 
 	return {
@@ -816,6 +900,13 @@ model = (function () {
 		setWave,
 		setAudioInput,
 		getInputSource,
+		getWave,
+		setWaveRange,
+		freezeWave,
+		copySource,
+		swapSources,
+		canRecordToWave,
+		recordToWave,
 		loadPresetByName,
 		loadPreset,
 		restoreBytes,
